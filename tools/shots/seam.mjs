@@ -1,0 +1,3 @@
+const zz = (ms) => new Promise((r) => setTimeout(r, ms))
+export default async (p, shot) => { await p.goto((process.env.BASE ?? 'http://localhost:5180') + '/?test=1'); await p.waitForSelector('#new', { timeout: 60000 }); await p.click('#new'); await zz(5000); const clip = { x: 420, y: 640, width: 320, height: 200 }
+  await shot('s0', { clip }); await p.evaluate(() => { for (const g of __ixora.view.chunks.values()) if (g.children[1]) g.children[1].visible = false }); await zz(200); await shot('s1', { clip }); await p.evaluate(() => { __ixora.view.sun.castShadow = false }); await zz(300); await shot('s2', { clip }) }

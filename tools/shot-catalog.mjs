@@ -1,0 +1,1 @@
+export default async (page, shot, args) => { for (const a of args) { const [p, m] = a.split(':'); await page.goto(`http://localhost:5180/catalog.html?p=${p}${m ? '&m=' + encodeURIComponent(m) : ''}`); await page.waitForFunction('window.ready', { timeout: 60000 }); await shot('cat_' + p + (m ? '_m' : '')) } }

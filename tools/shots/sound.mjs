@@ -1,0 +1,1 @@
+export default async (p) => { await p.goto((process.env.BASE ?? 'http://localhost:5180') + '/?test=1'); await p.waitForSelector('#new', { timeout: 60000 }); for (const k of ['title', 'z1', 'z2', 'z3', 'z4', 'z5', 'z6', 'z7', 'boss', 'end']) console.log(JSON.stringify(await p.evaluate((k) => __ixora.A.measure(k), k))) }
