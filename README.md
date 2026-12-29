@@ -2,7 +2,9 @@
 
 A 3D browser game. You crash in an alien jungle, learn twelve skills, work up a tech tree across seven zones and build a new ship to leave. The story takes about four and a half to five hours.
 
-## Play
+Play it at https://sburrell23.github.io/ixora/
+
+## Run it locally
 
     npm install
     npm run dev        # http://localhost:5180
