@@ -4,7 +4,7 @@ import { terrainChunk, waterChunk, waterLight, CHUNK, LOOK } from './terrain.js'
 import { Rig } from './rig.js'
 import * as W from '../sim/world.js'
 import { MOBS, NODES, GATHER, ITEMS, PARTS } from '../sim/data.js'
-import { SEEN } from '../sim/game.js'
+import { SEEN, clock } from '../sim/game.js'
 const M4 = new THREE.Matrix4(), M5 = new THREE.Matrix4(), QT = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0), V = new THREE.Vector3(), V2 = new THREE.Vector3(), SC = new THREE.Vector3()
 const C = (h) => new THREE.Color(h), CELL = 16
 
@@ -93,7 +93,7 @@ export class View {
     // the pilot
     const h = this.hero, R = h.root; R.position.set(p.x, y, p.z); const da = Math.atan2(Math.sin(p.dir - R.rotation.y), Math.cos(p.dir - R.rotation.y)); R.rotation.y += da * Math.min(1, dt * 14)
     let mode = 'idle', tool = p.gear.weapon ?? null
-    if (A && !A.go) { mode = { gather: () => GATHER[NODES[A.o.type].kind].anim, fight: () => 'fight', craft: () => 'craft', study: () => 'scan', beam: () => 'beam' }[A.kind]?.() ?? 'idle'; if (A.kind === 'gather') { const s = GATHER[NODES[A.o.type].kind].tool; tool = s ? p.gear[s] ?? null : mode === 'scan' ? 'data' : null } else if (A.kind === 'study') tool = 'data'; else if (A.kind === 'craft') tool = null }
+    if (A && !A.go) { mode = { gather: () => GATHER[NODES[A.o.type].kind].anim, fight: () => 'fight', study: () => 'scan', beam: () => 'beam' }[A.kind]?.() ?? 'idle'; if (A.kind === 'gather') { const s = GATHER[NODES[A.o.type].kind].tool; tool = s ? p.gear[s] ?? null : mode === 'scan' ? 'data' : null } else if (A.kind === 'study') tool = 'data'; }
     if (G.foe && !p.moving && mode === 'idle' && G.mobById.get(G.foe)?.aggro) mode = 'fight'
     h.hold(tool); h.update(dt, { moving: p.moving, mode, t: A && !A.go ? A.t / G.cycle : 0, gun: !!ITEMS[p.gear.weapon]?.gun }); R.visible = !this.flying
     shared.uHero.value.set(p.x, y + 0.9, p.z).applyMatrix4(c.matrixWorldInverse); this.lamp.position.set(p.x, y + 2.4, p.z)
@@ -124,7 +124,7 @@ export class View {
   }
   fog(dt) { const s = this.game.seen, o = this.shown, d = this.tex.image.data; if (!this.game.seenDirty && !this.fading) return; this.fading = false; this.game.seenDirty = false; const k = Math.min(1, dt * 5); for (let i = 0; i < s.length; i++) if (o[i] < s[i]) { o[i] = Math.min(s[i], o[i] + (s[i] - o[i]) * k + 1); d[i] = o[i]; if (o[i] < s[i]) this.fading = true } this.tex.needsUpdate = true }
   light(dt) {
-    const L = LOOK[this.game.zone], l = this.look, k = Math.min(1, dt * 1.2), day = (this.game.time / 840) % 1; this.night = Math.max(0, Math.min(1, (Math.cos((day - 0.78) * Math.PI * 2) - 0.35) * 2.2)); const n = this.night
+    const L = LOOK[this.game.zone], l = this.look, k = Math.min(1, dt * 1.2), { at: day, night: n } = clock(this.game.time); this.night = n
     l.sun.lerp((L.cs ??= C(L.sun)), k); l.sky.lerp((L.ck ??= C(L.sky)), k); l.low.lerp((L.cl ??= C(L.low)), k); l.shine += (L.shine - l.shine) * k; l.fill += (L.fill - l.fill) * k
     this.sun.color.copy(l.sun).lerp((this.moon ??= C('#8a9cff')), n * 0.8); this.sun.intensity = l.shine * (1 - 0.55 * n); this.hemi.color.copy(l.sky).lerp((this.nsky ??= C('#7a86dc')), n * 0.75); this.hemi.groundColor.copy(l.low); this.hemi.intensity = l.fill * (1 - 0.12 * n); this.lamp.intensity = 14 * n; waterLight(1 - 0.45 * n)
     const f = this.focus, a = 0.6 + day * 0.5, S = this.sun, R = this.zoom * Math.max(1.6, this.aspect * 1.05) + 4, st = (R * 2) / 2048; V2.set(-Math.sin(a) * 0.75, 0.95, Math.cos(a) * 0.6).normalize(); S.target.position.set(Math.round(f.x / st) * st, f.y, Math.round(f.z / st) * st); S.position.copy(S.target.position).addScaledVector(V2, 70); Object.assign(S.shadow.camera, { left: -R, right: R, top: R, bottom: -R, near: 1, far: 150 }); S.shadow.camera.updateProjectionMatrix()

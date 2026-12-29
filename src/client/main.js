@@ -1,6 +1,5 @@
 import '@fontsource/alegreya-sans/500.css'; import '@fontsource/alegreya-sans/500-italic.css'; import '@fontsource/alegreya-sans/700.css'; import '@fontsource/oxanium/600.css'; import '@fontsource/oxanium/700.css'
 import './style.css'
-import * as THREE from 'three'
 import { loadAssets, renderIcons, shared } from './assets.js'
 import { Game } from '../sim/game.js'
 import { STORY, CHAPTERS } from '../sim/quests.js'
@@ -13,14 +12,14 @@ import * as A from './audio.js'
 const KEY = 'ixora-save', SET = 'ixora-settings', $ = (s) => document.querySelector(s), params = new URLSearchParams(location.search)
 const settings = { music: 0.5, sfx: 0.7, gfx: 'high' }; try { Object.assign(settings, JSON.parse(localStorage.getItem(SET) ?? '{}')) } catch {}
 const readSave = () => { try { return JSON.parse(localStorage.getItem(KEY)) } catch { return null } }
-let game, view, ui, icons, playing = false, bossOn = false, last = 0, saveT = 0, pathT = 0, trail, keys = new Set()
+let game, view, ui, icons, playing = false, bossOn = false, last = 0, saveT = 0, pathT = 0, keys = new Set()
 const store = () => { if (!playing || game.f.won === 'going') return; try { localStorage.setItem(KEY, JSON.stringify(game.save())); return true } catch (e) { ui.msg('Could not save: ' + e.message, 'bad') } }
 function applySettings() { A.setVolume({ music: settings.music, sfx: settings.sfx }); if (view) { view.quality = { low: 0.65, mid: 0.85, high: 1 }[settings.gfx]; const s = settings.gfx !== 'low'; if (view.sun.castShadow !== s) view.sun.castShadow = s; view.resize() } }
 
 function screen(html) { $('.title')?.remove(); if (!html) return; const d = document.createElement('div'); d.className = 'title'; d.innerHTML = html; $('#ui').append(d); return d }
 function begin(save) {
   if (view) { view.renderer.dispose(); const c = $('#world'), n = c.cloneNode(); c.replaceWith(n); shared.uSeen.value = null } removeEventListener('beforeunload', store)
-  game = new Game(save); game.reveal(true); view = new View($('#world'), game); ui = new UI(game, icons, { settings, set: (k, v) => { settings[k] = v; localStorage.setItem(SET, JSON.stringify(settings)); applySettings() }, menu: (k) => { if (store()) ui.msg('Game saved.', 'good'); if (k === 'quit') { ui.close(); title() } } }); applySettings(); view.snap = true; ui.yaw = view.yaw; makeTrail(); bind($('#world')); addEventListener('beforeunload', store)
+  game = new Game(save); game.reveal(true); view = new View($('#world'), game); ui = new UI(game, icons, { settings, set: (k, v) => { settings[k] = v; localStorage.setItem(SET, JSON.stringify(settings)); applySettings() }, menu: (k) => { if (store()) ui.msg('Game saved.', 'good'); if (k === 'quit') { ui.close(); title() } } }); applySettings(); view.snap = true; ui.yaw = view.yaw; bind($('#world')); addEventListener('beforeunload', store)
   if (params.has('test')) { window.__ixora = { game, view, ui, W, A, D, Q, store }; import('../sim/bot.js').then((m) => (__ixora.Bot = m.Bot)) }
 }
 function title() {
@@ -48,7 +47,7 @@ function events() {
     case 'xp': ui.drop(SKILLS[e.skill].icon, e.n, SKILLS[e.skill].color); break
     case 'level': A.fx('level'); ui.banner(`${SKILLS[e.skill].name} ${e.level}`, 'Level up', SKILLS[e.skill].color); view.burst(p.x, W.height(p.x, p.z) + 1.6, p.z, SKILLS[e.skill].color, 18, 3.4); break
     case 'item': A.fx('item'); ui.splat(view, p.x, W.height(p.x, p.z) + 2.2, p.z, `+${e.n} ${nameOf(e.id)}`, '#ffe9b0'); break
-    case 'swing': A.fx({ wood: 'chop', ore: 'mine', min: 'mine', fib: 'pick', crop: 'pick' }[e.kind] ?? e.kind); CHIP[e.kind].forEach((c) => view.burst(e.x, W.height(e.x, e.z) + (e.kind === 'wood' ? 1 : 0.5), e.z, c, 5)); tip('ring', 'Press Space, or click again, when the ring turns gold. You get more, faster.'); break
+    case 'swing': A.fx({ wood: 'chop', ore: 'mine', min: 'mine', fib: 'pick', crop: 'pick' }[e.kind] ?? e.kind); CHIP[e.kind].forEach((c) => view.burst(e.x, W.height(e.x, e.z) + (e.kind === 'wood' ? 1 : 0.5), e.z, c, 5)); tip('ring', 'Press Space, or click again, when the hand crosses the gold. You get more. The gold moves every time.'); break
     case 'spent': case 'grown': case 'pod': view.dirty = true; break
     case 'attack': view.hero.play('swing'); A.fx(e.gun ? 'shot' : 'swing'); if (e.gun) view.beam(e.id); break
     case 'hit': { const m = mob(e.id); if (!m) break; ui.splat(view, m.x, top(m) + 0.3, m.z, e.n || 'miss', !e.n ? '#b8c8e0' : e.good ? '#ffd23a' : '#fff'); if (e.n) { A.fx(e.good ? 'crit2' : 'hit'); const q = view.mobs.get(m.id); if (q) q.r.flash = 0.25; view.burst(m.x, top(m) * 0.6 + W.height(m.x, m.z) * 0.4, m.z, '#ff8a6a', 4) } else A.fx('miss'); break }
@@ -81,19 +80,17 @@ function station({ zone, st }) {
   if (zone > 1 && !game.f.outposts[zone]) return ui.open('build', 'outpost' + zone); if (zone === 1 && !game.f.stations[st]) return ui.open('build', st); ui.open('station', st)
 }
 
-// -- the dotted trail to where the guide points -------------------------------------------------------------------------------------
-function makeTrail() { trail = new THREE.InstancedMesh(new THREE.CircleGeometry(0.13, 10).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#ffe08a', transparent: true, opacity: 0.8, fog: false, depthTest: false, toneMapped: false }), 40); trail.frustumCulled = false; trail.count = 0; trail.renderOrder = 3; view.scene.add(trail) }
-const MT = new THREE.Matrix4()
+// -- the way to where the guide points: the arrow and the minimap follow it -------------------------------------------------------------------------------------
 const REACH = { study: 4.8, gate: 2.8, launch: 5.4, pod: 1.8, grave: 1.5, talk: 1.9 }
 /** How close you need to get to what the guide points at. Big solid things cannot be walked into. */
 const reachOf = (n) => (ui.route?.via || !n ? 1.5 : n.do === 'craft' && (n.id === 'cradle' || n.id.startsWith('sp_')) ? 5.4 : n.do === 'gather' && n.type.startsWith('fish') ? 2.2 : (REACH[n.do] ?? 1.6))
 function guidePath(dt) {
   pathT -= dt; const to = ui.to, p = game.p
-  if (!to) { ui.path = null; ui.steerPt = null; trail.count = 0; return }
+  if (!to) { ui.path = null; ui.steerPt = null; return }
   if (pathT <= 0 || ui.pathTo !== to.x + ',' + to.z) { pathT = 1.6; ui.pathTo = to.x + ',' + to.z; const leg = W.legs(p, to)[0] ?? to; ui.path = Math.hypot(leg.x - p.x, leg.z - p.z) < 1.5 ? [] : W.findPath(p.x, p.z, leg.x, leg.z, leg === to ? reachOf(ui.next) : 2.8) ?? null }
   // forget the part already walked
   if (ui.path?.length) { let k = 0, b = 1e9; for (let i = 0; i < Math.min(24, ui.path.length); i++) { const d = Math.hypot(ui.path[i][0] - p.x, ui.path[i][1] - p.z); if (d < b) { b = d; k = i } } if (k) ui.path.splice(0, k); if (b > 4) pathT = Math.min(pathT, 0.25) }
-  let n = 0, left = 1.2, x = p.x, z = p.z, run = 0; ui.steerPt = null; for (const [a, b] of ui.path ?? []) { const L = Math.hypot(a - x, b - z); let u = left; while (u <= L && n < 40) { const X = x + ((a - x) * u) / L, Z = z + ((b - z) * u) / L; MT.makeTranslation(X, Math.max(W.WATER, W.height(X, Z)) + 0.07, Z); trail.setMatrixAt(n++, MT); u += 1.2 } left = u - L; run += L; if (run > 9 && !ui.steerPt) ui.steerPt = { x: a, z: b }; x = a; z = b; if (n >= 40) break } trail.count = n; trail.instanceMatrix.needsUpdate = true
+  let x = p.x, z = p.z, run = 0; ui.steerPt = null; for (const [a, b] of ui.path ?? []) { run += Math.hypot(a - x, b - z); x = a; z = b; if (run > 9) { ui.steerPt = { x, z }; break } }
 }
 
 // -- input ------------------------------------------------------------------------------------------------------------------------------
@@ -121,7 +118,7 @@ let hv = 0
 function tick(now) {
   requestAnimationFrame(tick); let dt = Math.min(0.1, (now - last) / 1000 || 0); last = now
   if (playing) { steer(); let t = dt; while (t > 0) { const s = Math.min(0.04, t); game.step(s); t -= s } window.__ixoraStep?.(dt); if (game.seenDirty) ui.fogMap(); events(); if ((saveT += dt) > 20) { saveT = 0; store() } const b = game.mobs.some((m) => m.aggro && !m.dead && MOBS[m.type].boss); if (b !== bossOn) { bossOn = b; A.song(b ? 'boss' : 'z' + game.zone) } ui.frameTick(dt, view); guidePath(dt); if (++hv % 3 === 0) hover() }
-  else if ($('.title') && !view.flying) { view.yawT += dt * 0.035; trail.count = 0 }
+  else if ($('.title') && !view.flying) { view.yawT += dt * 0.035 }
   view.frame(dt)
 }
 const load = screen; { const d = load('<h1>IXORA</h1><p id="lt">Unpacking the jungle</p><div class="bar"><i style="width:0"></i></div>'); await loadAssets((k) => (d.querySelector('i').style.width = k * 100 + '%')); d.querySelector('#lt').textContent = 'Growing the world'; await new Promise((r) => setTimeout(r, 30)) }

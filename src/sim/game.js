@@ -3,7 +3,10 @@ import * as W from './world.js'
 import { ITEMS, NODES, GATHER, MOBS, RECIPES, STATIONS, SKILLS, SKILL_IDS, SOURCES, XPZ, BASE, BUFFS, SLOTS, STACK, SLOTS_BASE, SLOTS_PACK, PARTS, ZONES, NPCS, levelOf, xpFor, nameOf, priceOf, sellOf, SHOP, needsOf } from './data.js'
 import { STORY, TASKS, LOGS } from './quests.js'
 import { mulberry32 } from './rng.js'
-export const SEEN = 256, CYCLE = 1.8, SWING = 1.7, RECALL = 240
+export const SEEN = 256, CYCLE = 1.8, SWING = 1.7, RECALL = 240, DAY = 840
+/** Where a moment falls in the day: at (0..1), night (0 light .. 1 dark), dark, and the seconds until that flips. */
+export const clock = (time) => { const at = (time / DAY) % 1, night = clamp((Math.cos((at - 0.78) * Math.PI * 2) - 0.35) * 2.2, 0, 1), dark = at >= NIGHTFALL && at < DAWN; return { at, night, dark, left: (((dark ? DAWN : NIGHTFALL) - at + 1) % 1) * DAY } }
+export const NIGHTFALL = 0.625, DAWN = 0.935
 const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z), clamp = (v, a, b) => Math.max(a, Math.min(b, v))
 const TASK = Object.fromEntries(TASKS.map((t) => [t.id, t]))
 
@@ -79,9 +82,9 @@ export class Game {
   moveTo(x, z) { this.stop(); this.foeHold = this.time + 0.5; this.path = W.findPath(this.p.x, this.p.z, x, z, 0, 60000) ?? [] }
   setSteer(dx, dz) { if (!dx && !dz) { this.steer = null; return } if (this.act && this.act.kind !== 'fight') this.act = null; if (this.act?.kind === 'fight') this.act = null; this.path = []; this.steer = [dx, dz] }
   /** Walk to something and use it. */
-  use(kind, id) {
-    const o = this.find(kind, id); if (!o) return false; this.stop(); this.act = { kind, id, o, t: 0, go: true, hit: 0 }; if (kind === 'fight') this.foe = id
-    if (kind === 'gather') { const why = this.gatherBlock(o); if (why) { this.say(why, 'bad'); this.act = null; return false } }
+  use(kind, id, want) {
+    const o = this.find(kind, id); if (!o) return false; this.stop(); this.act = { kind, id, o, t: 0, go: true, hit: 0 }; if (['gather', 'fight', 'study'].includes(kind)) this.deal(this.act); if (kind === 'fight') this.foe = id
+    if (kind === 'gather') { const why = this.gatherBlock(o); if (why) { this.say(why, 'bad'); this.act = null; return false } this.act.want = want ?? this.wanted(o.type) }
     return this.approach()
   }
   find(kind, id) {
@@ -102,15 +105,19 @@ export class Game {
   }
   craft(id, times = 1) {
     const why = this.blocker(id); if (why) { this.say(why + '.', 'bad'); return false }
-    const r = RECIPES[id]; this.stop(); this.act = { kind: 'craft', id, left: r.build ? 1 : Math.min(times, this.canTimes(id)), t: 0, go: false }; const s = r.build ? this.siteOf(id) : this.stationsOf(r.at ?? '').sort((a, b) => dist(a, this.p) - dist(b, this.p))[0]; if (s) this.p.dir = Math.atan2(s.x - this.p.x, s.z - this.p.z); return true
+    const r = RECIPES[id]; const n = r.build || ['gear', 'key'].includes(ITEMS[id].kind) ? 1 : Math.min(times, this.canTimes(id)); this.stop(); const s = r.build ? this.siteOf(id) : this.stationsOf(r.at ?? '').sort((a, b) => dist(a, this.p) - dist(b, this.p))[0]; if (s) this.p.dir = Math.atan2(s.x - this.p.x, s.z - this.p.z); this.finishCraft(id, n); return true
   }
   /** The timing press: Space, or clicking what you are working on. */
   press() {
     const a = this.act; if (!a || a.go || a.pressed || a.kind === 'talk') return false
     const [lo, hi] = this.window, k = a.t / this.cycle; a.pressed = true; a.good = k >= lo && k <= hi; this.emit(a.good ? 'perfect' : 'early'); return a.good
   }
-  get window() { return this.buff('focus') || this.buff('nexus') ? [0.62, 0.95] : [0.7, 0.93] }
-  get cycle() { return this.act?.kind === 'fight' ? SWING : this.act?.kind === 'craft' ? RECIPES[this.act.id].secs : CYCLE }
+  /** Every swing gets its own speed, and its own gold zone: where it sits and how wide it is. Never shorter than a fair 0.28 s. */
+  deal(a) {
+    a.secs = (a.kind === 'fight' ? SWING : CYCLE) * (0.75 + this.rnd() * 0.5); const w = Math.max(0.28 / a.secs, 0.15 + this.rnd() * 0.17) + (this.buff('focus') || this.buff('nexus') ? 0.1 : 0), lo = 0.3 + this.rnd() * (0.66 - w); a.win = [lo, lo + w]
+  }
+  get window() { return this.act?.win ?? [0.7, 0.93] }
+  get cycle() { return this.act?.secs ?? CYCLE }
   eat(id) {
     if (!id) { const f = this.p.pack.filter((s) => ITEMS[s.id].heal && ITEMS[s.id].kind !== 'serum').sort((a, b) => ITEMS[a.id].heal - ITEMS[b.id].heal), miss = this.maxHp - this.p.hp; id = (f.find((s) => ITEMS[s.id].heal >= miss) ?? f.at(-1))?.id ?? (this.inPack('serum1') ? 'serum1' : null) }
     const it = ITEMS[id]; if (!it || !this.inPack(id)) { this.say('You have nothing to eat.', 'bad'); return false } if (this.time < this.eatT) return false
@@ -166,8 +173,8 @@ export class Game {
     if (a.kind === 'grave') { const g = this.f.grave; for (const s of g.items) this.give(s.id, s.n); this.f.grave = null; this.say('You recover your materials.', 'good'); this.emit('sound', { s: 'pod' }); this.act = null; return }
     if (a.kind === 'fight') { if (a.o.dead) { this.act = null; return } if (dist(this.p, a.o) > this.range() + 0.5) { this.approach(); return } }
     a.t += dt; if (a.t < this.cycle) return
-    const good = a.good; a.t = 0; a.pressed = a.good = false; a.hit++
-    if (a.kind === 'gather') this.gatherHit(a, good); else if (a.kind === 'fight') this.strike(a.o, good); else if (a.kind === 'craft') this.craftHit(a, good)
+    const good = a.good; a.t = 0; a.pressed = a.good = false; a.hit++; this.deal(a)
+    if (a.kind === 'gather') this.gatherHit(a, good); else if (a.kind === 'fight') this.strike(a.o, good);
     else if (a.kind === 'study' && (a.hit >= 2 || good)) { const l = a.o; this.act = null; if (this.f.studied[l.id]) { this.say(`${W.LM_NAME[l.id]}: MOTE already has this on file.`); return } this.f.studied[l.id] = true; this.gain('xenology', XPZ[l.zone] * 7); this.give('data', 2); this.say(`You study ${W.LM_NAME[l.id]}.`, 'good'); this.emit('sound', { s: 'scan' }) }
   }
   gatherHit(a, good) {
@@ -176,9 +183,13 @@ export class Game {
     if (good || this.rnd() < clamp(0.46 + (this.lv(d.skill) - d.level) * 0.022 + (g.tool ? over * 0.07 : 0.1), 0.46, 0.94)) {
       const k = good && this.rnd() < 0.5 ? 2 : 1, left = this.add(d.item, k); if (left === k) { this.say('Your pack is full.', 'bad'); this.emit('sound', { s: 'full' }); this.act = null; return }
       this.gain(d.skill, d.xp * (good ? 1.35 : 1)); this.tally('gather', n.type, 1); n.left--
-      if (n.left <= 0) { n.back = this.time + 26 + this.rnd() * 10; this.emit('spent', { id: n.id }); const nx = this.nearest(n.type, n, 9); this.act = null; if (nx) this.use('gather', nx.id) }
+      if (a.want && this.isMet(a.want)) { a.want = this.wanted(n.type); if (!a.want) { this.act = null; this.say(`That is enough ${d.name.toLowerCase()} for now.`, 'good') } }
+      if (n.left <= 0) { n.back = this.time + 26 + this.rnd() * 10; this.emit('spent', { id: n.id }); const nx = this.act && this.nearest(n.type, n, 9); this.act = null; if (nx) this.use('gather', nx.id, a.want) }
     }
   }
+  /** What the guide wants from this kind of node right now, or undefined if you are gathering for yourself. */
+  wanted(type) { const n = this.guide(); return n?.do === 'gather' && n.need && (n.type === type || n.need.item === NODES[type].item) ? n.need : undefined }
+  isMet(w) { return w.item ? this.count(w.item) >= w.n : w.skill ? this.lv(w.skill) >= w.level : (this.f.tasks[w.task]?.s === 'done' || this.f.tasks[w.task]?.n >= w.n) }
   nearest(type, from = this.p, max = 1e9) { let b = null, bd = max; for (const n of this.byType[type]) if (!n.back) { const q = dist(n, from); if (q < bd) { bd = q; b = n } } return b }
   strike(m, good) {
     const M = MOBS[m.type], w = ITEMS[this.p.gear.weapon], c = this.lv('combat'); m.aggro = true; m.calm = 0; this.emit('attack', { gun: !!w?.gun, id: m.id })
@@ -193,16 +204,15 @@ export class Game {
     for (const [id, c] of Object.entries(M.drops)) if (this.rnd() < c) this.give(id, 1)
     if (M.boss) { this.p.beads += 40 * M.zone; this.say(`${M.name} falls.`, 'good') } this.f.kills[m.type] = (this.f.kills[m.type] ?? 0) + 1; this.tally('kill', m.type, 1)
   }
-  craftHit(a, good) {
-    const r = RECIPES[a.id]; if (this.blocker(a.id)) { this.act = null; return }
-    for (const [k, n] of Object.entries(r.cost)) this.spend(k, n)
-    this.gain(r.skill, r.xp * (good ? 1.25 : 1)); this.f.made[a.id] = (this.f.made[a.id] ?? 0) + 1
-    if (r.build) { const kind = r.build; if (kind === 'station') this.f.stations[a.id] = true; else if (kind === 'part') this.f.parts[a.id] = true; else { const z = +a.id.slice(7); this.f.outposts[z] = true; this.f.camp = z } this.emit('built', { id: a.id, kind }); this.say(`Built: ${nameOf(a.id)}.`, 'good') } else {
-      const it = ITEMS[a.id]
-      if (it.kind === 'gear' && (!this.p.gear[it.slot] || ITEMS[this.p.gear[it.slot]].tier < it.tier)) { const old = this.p.gear[it.slot]; this.p.gear[it.slot] = a.id; if (old) { this.p.locker[old] = (this.p.locker[old] ?? 0) + 1 } this.emit('gear'); this.emit('item', { id: a.id, n: 1 }); this.say(`You equip the ${it.name.toLowerCase()}.`, 'good') } else this.give(a.id, r.n)
-      this.emit('made', { id: a.id })
+  /** Making things is instant: there is no timing press, so the xp sits where an average one used to land. */
+  finishCraft(id, times) {
+    const r = RECIPES[id]; for (const [k, n] of Object.entries(r.cost)) this.spend(k, n * times)
+    this.gain(r.skill, r.xp * times * 1.12); this.f.made[id] = (this.f.made[id] ?? 0) + times
+    if (r.build) { const kind = r.build; if (kind === 'station') this.f.stations[id] = true; else if (kind === 'part') this.f.parts[id] = true; else { const z = +id.slice(7); this.f.outposts[z] = true; this.f.camp = z } this.emit('built', { id, kind }); this.say(`Built: ${nameOf(id)}.`, 'good') } else {
+      const it = ITEMS[id]
+      if (it.kind === 'gear' && (!this.p.gear[it.slot] || ITEMS[this.p.gear[it.slot]].tier < it.tier)) { const old = this.p.gear[it.slot]; this.p.gear[it.slot] = id; if (old) { this.p.locker[old] = (this.p.locker[old] ?? 0) + 1 } this.emit('gear'); this.emit('item', { id, n: 1 }); this.say(`You equip the ${it.name.toLowerCase()}.`, 'good') } else this.give(id, r.n * times)
+      this.emit('made', { id })
     }
-    if (--a.left <= 0 || this.blocker(a.id)) this.act = null
   }
   openPod(o) {
     if (this.f.pods[o.id]) { this.say('Empty.'); return } this.f.pods[o.id] = true; const z = o.zone, n = Object.keys(this.f.pods).length
@@ -220,7 +230,7 @@ export class Game {
   hurt(n, src) {
     n *= 1 - this.armour / (this.armour + 60); if (this.buff('stone')) n *= 0.65; else if (this.buff('guard')) n *= 0.75
     n = Math.max(1, Math.round(n)); this.p.hp -= n; this.lastHurt = this.time; this.emit('hurt', { n }); if (src && !this.act && !this.foe) this.foe = src.id
-    if (this.act && ['gather', 'craft', 'study'].includes(this.act.kind) && src) this.foe = src.id
+    if (this.act && ['gather', 'study'].includes(this.act.kind) && src) this.foe = src.id
     if (this.p.hp <= 0) this.die()
   }
   die() {
@@ -311,7 +321,7 @@ export class Game {
   taskNext(t) {
     const q = this.f.tasks[t.id], g = t.goal; if (q?.s === 'done') return null; if (!q) return this.visit(t.npc, `Ask ${NPCS[t.npc].name} about "${t.title}"`)
     if (g.deliver) return this.needItem(g.deliver, g.n, 0) ?? this.visit(t.npc, `Bring ${g.n} ${nameOf(g.deliver)} to ${NPCS[t.npc].name}`)
-    if (g.kill) return this.hunt(g.kill); if (g.gather) return this.pickFrom(g.gather, 0)
+    if (g.kill) return this.hunt(g.kill); if (g.gather) return this.needing(this.pickFrom(g.gather, 0), { task: t.id, n: g.n })
     const near = (l) => l.sort((a, b) => dist(a, this.p) - dist(b, this.p))[0]
     if (g.study) { const l = near(W.landmarks.filter((o) => o.zone === g.study && o.study && !this.f.studied[o.id] && !(MOBS['b' + g.study] && !this.f.kills['b' + g.study] && o.id === W.LANDMARKS[g.study][0]))); return l && { do: 'study', id: l.id, ...this.pt(l), text: `Study ${W.LM_NAME[l.id]}` } }
     if (g.pods) { const l = near(W.pods.filter((o) => o.zone === g.pods && !this.f.pods[o.id])); return l && { do: 'pod', id: l.id, ...this.pt(l), text: 'Open a supply pod' } }
@@ -335,7 +345,10 @@ export class Game {
     if (g.tool && this.tier(g.tool) < d.tier) { const T = [d.tier, d.tier + 1].find((t) => RECIPES[g.tool + t]); return this.make(g.tool + T, 1, depth + 1) }
     const n = this.nearest(type) ?? this.byType[type].reduce((a, b) => (a.back < b.back ? a : b)); return { do: 'gather', id: n.id, type, skill: d.skill, ...this.pt(n), text: `${g.verb} ${d.name.toLowerCase()}${item && nameOf(item) !== d.name ? ` for ${nameOf(item).toLowerCase()}` : ''}` }
   }
-  needItem(id, n, depth) {
+  /** Notes on a gathering job what it is for, so you can stop when you have it. The innermost reason wins. */
+  needing(q, need) { return q?.do === 'gather' && !q.need ? { ...q, need } : q }
+  needItem(id, n, depth) { return this.needing(this.findItem(id, n, depth), { item: id, n }) }
+  findItem(id, n, depth) {
     if (this.count(id) >= n) return null; if (depth > 14) return null
     if (RECIPES[id]) return this.make(id, Math.ceil((n - this.count(id)) / RECIPES[id].n), depth + 1)
     const src = SOURCES[id] ?? [], can = src.filter((s) => (s.node ? NODES[s.node].zone : MOBS[s.mob].zone) <= this.reachZone)
@@ -352,7 +365,7 @@ export class Game {
     return { do: 'craft', id, times, build: !!r.build, x: at?.x ?? this.p.x, z: at?.z ?? this.p.z, here: !at, text: r.build ? (r.build === 'part' ? `Install the ${nameOf(id).toLowerCase()} at the launch cradle` : `Build: ${nameOf(id).toLowerCase()}`) : `Make ${nameOf(id).toLowerCase()}${at ? ` at a ${STATIONS[r.at].name.toLowerCase()}` : ' (Tech tree)'}` }
   }
   train(skill, level, depth = 0) {
-    const L = this.lv(skill), tag = (g) => g && { ...g, train: skill, level, text: g.train ? g.text : `${g.text} (${SKILLS[skill].name} ${L}${level < 99 ? ` → ${level}` : ''})` }; if (depth > 14) return null
+    const L = this.lv(skill), tag = (g) => g && { ...this.needing(g, { skill, level }), train: skill, level, text: g.train ? g.text : `${g.text} (${SKILLS[skill].name} ${L}${level < 99 ? ` → ${level}` : ''})` }; if (depth > 14) return null
     if (skill === 'combat' || skill === 'vitality') { const C = this.lv('combat'), best = Object.values(MOBS).filter((m) => !m.boss && m.zone <= this.reachZone && m.level <= C + 2).sort((a, b) => b.level - a.level)[0] ?? MOBS.m1a; return tag(this.hunt(best.id)) }
     const kinds = Object.entries(GATHER).filter(([, g]) => g.skill === skill)
     if (kinds.length) { const ok = Object.values(NODES).filter((n) => n.skill === skill && n.zone <= this.reachZone && n.level <= L && (!GATHER[n.kind].tool || this.tier(GATHER[n.kind].tool) >= n.tier || this.canTool(GATHER[n.kind].tool, n.tier))).sort((a, b) => b.xp - a.xp)[0]; return tag(ok ? this.pickFrom(ok.id, depth) : this.pickFrom(Object.keys(NODES).find((k) => NODES[k].skill === skill), depth)) }
