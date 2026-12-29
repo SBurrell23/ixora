@@ -1,6 +1,6 @@
 # Ixora
 
-A 3D browser game. You crash in an alien jungle, learn twelve skills, work up a tech tree across seven zones and build a new ship to leave. The story takes about four and a half to five hours.
+A 3D browser game. You crash in an alien jungle, learn twelve skills, work up a tech tree across seven zones and build a new ship to leave. The story takes about four hours.
 
 Play it at https://sburrell23.github.io/ixora/
 
@@ -16,7 +16,6 @@ Play it at https://sburrell23.github.io/ixora/
 | Click | Walk, gather, fight, talk, use |
 | W A S D | Walk |
 | Q, E, wheel | Turn the camera a quarter, zoom |
-| Space | Press as the hand crosses the gold, for a bonus. The gold moves every time |
 | F, R | Eat, recall to the crash site |
 | T, M, I, G, K, L, Esc | Tech tree, map, pack, gear, skills, quests, settings |
 

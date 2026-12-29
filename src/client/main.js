@@ -47,10 +47,10 @@ function events() {
     case 'xp': ui.drop(SKILLS[e.skill].icon, e.n, SKILLS[e.skill].color); break
     case 'level': A.fx('level'); ui.banner(`${SKILLS[e.skill].name} ${e.level}`, 'Level up', SKILLS[e.skill].color); view.burst(p.x, W.height(p.x, p.z) + 1.6, p.z, SKILLS[e.skill].color, 18, 3.4); break
     case 'item': A.fx('item'); ui.splat(view, p.x, W.height(p.x, p.z) + 2.2, p.z, `+${e.n} ${nameOf(e.id)}`, '#ffe9b0'); break
-    case 'swing': A.fx({ wood: 'chop', ore: 'mine', min: 'mine', fib: 'pick', crop: 'pick' }[e.kind] ?? e.kind); CHIP[e.kind].forEach((c) => view.burst(e.x, W.height(e.x, e.z) + (e.kind === 'wood' ? 1 : 0.5), e.z, c, 5)); tip('ring', 'Press Space, or click again, when the hand crosses the gold. You get more. The gold moves every time.'); break
+    case 'swing': A.fx({ wood: 'chop', ore: 'mine', min: 'mine', fib: 'pick', crop: 'pick' }[e.kind] ?? e.kind); CHIP[e.kind].forEach((c) => view.burst(e.x, W.height(e.x, e.z) + (e.kind === 'wood' ? 1 : 0.5), e.z, c, 5)); break
     case 'spent': case 'grown': case 'pod': view.dirty = true; break
     case 'attack': view.hero.play('swing'); A.fx(e.gun ? 'shot' : 'swing'); if (e.gun) view.beam(e.id); break
-    case 'hit': { const m = mob(e.id); if (!m) break; ui.splat(view, m.x, top(m) + 0.3, m.z, e.n || 'miss', !e.n ? '#b8c8e0' : e.good ? '#ffd23a' : '#fff'); if (e.n) { A.fx(e.good ? 'crit2' : 'hit'); const q = view.mobs.get(m.id); if (q) q.r.flash = 0.25; view.burst(m.x, top(m) * 0.6 + W.height(m.x, m.z) * 0.4, m.z, '#ff8a6a', 4) } else A.fx('miss'); break }
+    case 'hit': { const m = mob(e.id); if (!m) break; ui.splat(view, m.x, top(m) + 0.3, m.z, e.n, '#fff'); A.fx('hit'); const q = view.mobs.get(m.id); if (q) q.r.flash = 0.25; view.burst(m.x, top(m) * 0.6 + W.height(m.x, m.z) * 0.4, m.z, '#ff8a6a', 4); break }
     case 'bite': view.mobs.get(e.id)?.r.play('bite'); break
     case 'hurt': if (e.n) { A.fx('hurt'); view.hero.flash = 0.25; $('#hurt').style.opacity = Math.min(0.75, 0.2 + e.n / game.maxHp); setTimeout(() => ($('#hurt').style.opacity = game.p.hp < game.maxHp * 0.3 ? 0.35 : 0), 160) } ui.splat(view, p.x, W.height(p.x, p.z) + 1.9, p.z, e.n ? '-' + e.n : 'dodge', e.n ? '#ff6a50' : '#a8d8ff'); if (p.hp < game.maxHp * 0.6) tip('eat', 'You are hurt. Press F to eat, and keep some grilled fish on you.'); break
     case 'heal': ui.splat(view, p.x, W.height(p.x, p.z) + 1.9, p.z, '+' + e.n, '#9be36a'); break
@@ -58,8 +58,6 @@ function events() {
     case 'aggro': { const M = MOBS[mob(e.id).type]; if (M.boss) { A.fx('roar'); view.shake = 0.7; ui.banner(M.name, 'Move when the ground turns red', '#ff7a5a') } if (M.special) tip('red', 'Red ground means it is about to hurt. Step off it.'); break }
     case 'boom': A.fx('boom'); view.shake = 0.25; for (let i = 0; i < 10; i++) view.burst(e.x + (Math.random() - 0.5) * e.r * 1.5, W.height(e.x, e.z) + 0.2, e.z + (Math.random() - 0.5) * e.r * 1.5, '#ff9a5a', 2, 3); break
     case 'sound': A.fx(e.s); break
-    case 'perfect': A.fx('perfect'); break
-    case 'early': A.fx('early'); break
     case 'built': { view.dirty = true; A.fx('built'); const s = e.kind === 'outpost' ? W.camps[+e.id.slice(7)] : W.camps[1].slots[e.kind === 'part' ? 'cradle' : e.id]; for (const c of ['#ffe08a', '#7ae8e0', '#fff']) view.burst(s.x, W.height(s.x, s.z) + 1, s.z, c, 12, 4); if (e.kind === 'part') ui.banner(nameOf(e.id), `Installed. ${Object.keys(PARTS).filter((k) => game.f.parts[k]).length} of 8 ship systems.`, '#7ae8e0'); store(); break }
     case 'made': A.fx('made'); break
     case 'gear': view.suit(); break
@@ -98,14 +96,14 @@ const NAME = { fight: (o) => ['Attack', `${MOBS[o.type].name}`, `level ${MOBS[o.
 function bind(c) {
   c.addEventListener('pointerdown', (e) => {
     if (!playing || e.button) return; A.start(); $('#menu')?.remove(); const h = view.pick(e.clientX, e.clientY), a = game.act
-    if (h) { if (a && a.kind === h.kind && a.id === h.id) { game.press(); return } game.use(h.kind, h.id); view.ring.position.set(h.o.x, Math.max(W.WATER, W.height(h.o.x, h.o.z)) + 0.06, h.o.z); return }
+    if (h) { game.use(h.kind, h.id); view.ring.position.set(h.o.x, Math.max(W.WATER, W.height(h.o.x, h.o.z)) + 0.06, h.o.z); return }
     const [x, z] = view.ground(e.clientX, e.clientY); game.moveTo(x, z); view.click.position.set(x, Math.max(W.WATER, W.height(x, z)) + 0.06, z); view.clickT = 0
   })
   c.addEventListener('wheel', (e) => { view.zoomT = Math.max(5.5, Math.min(17, view.zoomT * (e.deltaY > 0 ? 1.1 : 0.9))) }, { passive: true }); c.addEventListener('contextmenu', (e) => e.preventDefault())
 }
 addEventListener('keydown', (e) => {
   if (!playing || e.ctrlKey || e.metaKey || e.altKey) return; const k = e.key.toLowerCase(); if (e.target.tagName === 'INPUT' && k !== 'escape') return; if (['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(k)) { keys.add(k); if (ui.modal) ui.close(); return } if (e.repeat) return
-  const F = { ' ': () => game.press(), q: () => (view.yawT -= Math.PI / 2), e: () => (view.yawT += Math.PI / 2), f: () => game.eat(), r: () => game.recall(), t: () => ui.open('tech'), m: () => ui.open('map'), escape: () => (ui.modal ? ui.close() : ui.open('set')), i: () => (ui.tab = 'pack'), g: () => (ui.tab = 'gear'), k: () => (ui.tab = 'skills'), l: () => (ui.tab = 'quests') }; if (F[k]) { e.preventDefault(); A.start(); F[k](); ui.refresh() }
+  const F = { q: () => (view.yawT -= Math.PI / 2), e: () => (view.yawT += Math.PI / 2), f: () => game.eat(), r: () => game.recall(), t: () => ui.open('tech'), m: () => ui.open('map'), escape: () => (ui.modal ? ui.close() : ui.open('set')), i: () => (ui.tab = 'pack'), g: () => (ui.tab = 'gear'), k: () => (ui.tab = 'skills'), l: () => (ui.tab = 'quests') }; if (F[k]) { e.preventDefault(); A.start(); F[k](); ui.refresh() }
 })
 addEventListener('keyup', (e) => keys.delete(e.key.toLowerCase())); addEventListener('blur', () => keys.clear()); document.addEventListener('visibilitychange', () => { if (document.hidden) store() })
 function steer() { const on = (a, b) => keys.has(a) || keys.has(b), u = (on('w', 'arrowup') ? 1 : 0) - (on('s', 'arrowdown') ? 1 : 0), r = (on('d', 'arrowright') ? 1 : 0) - (on('a', 'arrowleft') ? 1 : 0); if (u || r) { const s = Math.sin(view.yaw), c = Math.cos(view.yaw); game.setSteer(-s * u + c * r, -c * u - s * r) } else if (game.steer) game.setSteer(0, 0) }

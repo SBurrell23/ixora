@@ -1,9 +1,9 @@
-// A middling human: follows the guide arrow, reads menus, reacts late, misses some timing presses and some dodges.
+// A middling human: follows the guide arrow, reads menus, reacts late, misses some dodges.
 import { MOBS, ITEMS, RECIPES, NODES, GATHER, STATIONS } from './data.js'
 import { STORY, TASKS } from './quests.js'
 import * as W from './world.js'
 export class Bot {
-  constructor(game, o = {}) { this.g = game; this.o = { skill: 0.45, dodge: 0.65, think: 1, ...o }; this.wait = 0; this.log = []; this.why = {}; this.last = game.f.step }
+  constructor(game, o = {}) { this.g = game; this.o = { dodge: 0.65, think: 1, ...o }; this.wait = 0; this.log = []; this.why = {}; this.last = game.f.step }
   pause(s) { this.wait = Math.max(this.wait, s * this.o.think * (0.7 + Math.random() * 0.6)) }
   step(dt) {
     const g = this.g, p = g.p, a = g.act
@@ -11,7 +11,6 @@ export class Bot {
     // dodge
     const m = g.marks.find((k) => Math.hypot(k.x - p.x, k.z - p.z) < k.r + 0.2); if (m) { if (m.dodge === undefined) m.dodge = Math.random() < this.o.dodge ? 0.35 + Math.random() * 0.25 : 99; if (m.t > m.dodge && !this.fleeing) { this.fleeing = true; let b = null, bd = 1e9; for (let i = 0; i < 16; i++) { const t = i * 0.3927, x = m.x + Math.sin(t) * (m.r + 0.9), z = m.z + Math.cos(t) * (m.r + 0.9), d = Math.hypot(x - p.x, z - p.z); if (!W.isBlocked(x, z) && !g.marks.some((k) => Math.hypot(k.x - x, k.z - z) < k.r) && d < bd) { bd = d; b = [x, z] } } if (b) g.moveTo(...b) } return } this.fleeing = false
     if (p.hp < g.maxHp * 0.45 && g.time > g.eatT && p.pack.some((s) => ITEMS[s.id].heal)) g.eat(); if (p.feed < 25 && g.time > g.eatT) { const f = p.pack.find((s) => ITEMS[s.id].feed); if (f) g.eat(f.id) }
-    if (a && !a.go && a.t / g.cycle > g.window[0] + 0.05 && !a.pressed && a.dice !== a.hit) { a.dice = a.hit; if (Math.random() < this.o.skill) g.press() }
     if (this.wait > 0) { this.wait -= dt; return }
     if (a || g.path.length || (g.foe && g.mobById.get(g.foe)?.aggro && !g.mobById.get(g.foe).dead)) { this.busy = (this.busy ?? 0) + dt; if (this.goal?.do === 'gather' && a?.kind === 'gather' && this.done()) g.stop(); else return }
     this.pause(0.9); this.decide()

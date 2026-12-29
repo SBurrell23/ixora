@@ -1,4 +1,4 @@
-// Panels without scrolling, day orb, guide arrow, varied checks, stop when you have enough.
+// Panels without scrolling, day orb, guide arrow, stop when you have enough.
 import { readFileSync } from 'node:fs'
 const zz = (ms) => new Promise((r) => setTimeout(r, ms))
 export default async (p, shot) => {
@@ -12,6 +12,6 @@ export default async (p, shot) => {
   // the arrow among trees
   await p.evaluate(() => { const { game: g, view: v, W } = __ixora; g.time = 840 * 20.2; const c = W.npcs.find((n) => n.id === 'n1'); g.f.step = 0; g.p.x = c.x; g.p.z = c.z; v.snap = true; v.dirty = true; g.track = { kind: 'skill', id: 'mining' } }); await zz(1800); await shot('p-trail')
   // ring variety and stopping, through the real client
-  console.log(await p.evaluate(async () => { const { game: g, view: v } = __ixora; g.track = { kind: 'recipe', id: 'rope' }; g.p.pack = []; g.p.locker = {}; g.add('hatchet1', 0); const n = g.nearest('fib1'); g.p.x = n.x + 1.2; g.p.z = n.z; v.snap = true; g.use('gather', n.id); const w = JSON.stringify(g.act?.want), seen = new Set(), t0 = performance.now(); while (g.act && performance.now() - t0 < 60000) { seen.add(g.window.map((x) => x.toFixed(2)).join('-') + ' ' + g.cycle.toFixed(2) + 's'); await new Promise((r) => setTimeout(r, 100)) } return `want ${w}, stopped ${!g.act} with ${g.count('fib1')}; checks ${[...seen].join(' | ')}` }))
+  console.log(await p.evaluate(async () => { const { game: g, view: v } = __ixora; g.track = { kind: 'recipe', id: 'rope' }; g.p.pack = []; g.p.locker = {}; g.add('hatchet1', 0); const n = g.nearest('fib1'); g.p.x = n.x + 1.2; g.p.z = n.z; v.snap = true; g.use('gather', n.id); const w = JSON.stringify(g.act?.want), seen = new Set(), t0 = performance.now(); while (g.act && performance.now() - t0 < 60000) { seen.add(g.cycle.toFixed(2) + 's'); await new Promise((r) => setTimeout(r, 100)) } return `want ${w}, stopped ${!g.act} with ${g.count('fib1')}; swing ${[...seen].join(' | ')}` }))
   await shot('p-stop')
 }

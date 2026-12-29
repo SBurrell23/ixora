@@ -11,7 +11,7 @@ export const STORY = [
   S('pick', 1, 'And the second', 'Make a flint pick, so you can break real ore.', { item: 'pick1', n: 1 }),
   S('fire', 1, 'Light', 'Build a campfire on the marked site at camp. Night here has teeth.', { station: 'fire' }, { logging: 2 }),
   S('fish', 1, 'Eat something', 'Make a fishing rod, catch paddlefin at the pond, then grill two at the campfire.', { item: 'grill1', n: 2 }),
-  S('fight', 1, 'Things with legs', 'Make a flint spear and deal with four skitterlings. Their chitin is useful. Press Space when the ring turns gold for a stronger hit.', { kill: 'm1a', n: 4 }),
+  S('fight', 1, 'Things with legs', 'Make a flint spear and deal with four skitterlings. Their chitin is useful.', { kill: 'm1a', n: 4 }),
   S('bench', 1, 'A place to work', 'Build a workbench at camp. It opens snares, sickles and suits.', { station: 'bench' }, { foraging: 3 }),
   S('ooma', 1, 'Not alone', 'MOTE: "Signal fires to the west. Someone lives here." Find Elder Ooma of the Oolu.', { talk: 'n1' }),
   S('tasks1', 1, 'Earn their trust', 'Finish two of Elder Ooma\'s tasks. The Oolu know every path on this planet.', { tasks: 1, n: 2 }, { fishing: 3, cooking: 3 }),

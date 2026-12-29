@@ -83,7 +83,7 @@ export class Game {
   setSteer(dx, dz) { if (!dx && !dz) { this.steer = null; return } if (this.act && this.act.kind !== 'fight') this.act = null; if (this.act?.kind === 'fight') this.act = null; this.path = []; this.steer = [dx, dz] }
   /** Walk to something and use it. */
   use(kind, id, want) {
-    const o = this.find(kind, id); if (!o) return false; this.stop(); this.act = { kind, id, o, t: 0, go: true, hit: 0 }; if (['gather', 'fight', 'study'].includes(kind)) this.deal(this.act); if (kind === 'fight') this.foe = id
+    const o = this.find(kind, id); if (!o) return false; if (['gather', 'fight', 'study'].includes(kind) && this.act?.kind === kind && this.act.id === id) return true; this.stop(); this.act = { kind, id, o, t: 0, go: true }; if (kind === 'fight') this.foe = id
     if (kind === 'gather') { const why = this.gatherBlock(o); if (why) { this.say(why, 'bad'); this.act = null; return false } this.act.want = want ?? this.wanted(o.type) }
     return this.approach()
   }
@@ -107,17 +107,8 @@ export class Game {
     const why = this.blocker(id); if (why) { this.say(why + '.', 'bad'); return false }
     const r = RECIPES[id]; const n = r.build || ['gear', 'key'].includes(ITEMS[id].kind) ? 1 : Math.min(times, this.canTimes(id)); this.stop(); const s = r.build ? this.siteOf(id) : this.stationsOf(r.at ?? '').sort((a, b) => dist(a, this.p) - dist(b, this.p))[0]; if (s) this.p.dir = Math.atan2(s.x - this.p.x, s.z - this.p.z); this.finishCraft(id, n); return true
   }
-  /** The timing press: Space, or clicking what you are working on. */
-  press() {
-    const a = this.act; if (!a || a.go || a.pressed || a.kind === 'talk') return false
-    const [lo, hi] = this.window, k = a.t / this.cycle; a.pressed = true; a.good = k >= lo && k <= hi; this.emit(a.good ? 'perfect' : 'early'); return a.good
-  }
-  /** Every swing gets its own speed, and its own gold zone: where it sits and how wide it is. Never shorter than a fair 0.28 s. */
-  deal(a) {
-    a.secs = (a.kind === 'fight' ? SWING : CYCLE) * (0.75 + this.rnd() * 0.5); const w = Math.max(0.28 / a.secs, 0.15 + this.rnd() * 0.17) + (this.buff('focus') || this.buff('nexus') ? 0.1 : 0), lo = 0.3 + this.rnd() * (0.66 - w); a.win = [lo, lo + w]
-  }
-  get window() { return this.act?.win ?? [0.7, 0.93] }
-  get cycle() { return this.act?.secs ?? CYCLE }
+  /** Seconds per swing. Focus speeds up the work, not the fighting. */
+  get cycle() { return this.act?.kind === 'fight' ? SWING : CYCLE * (this.buff('focus') || this.buff('nexus') ? 0.87 : 1) }
   eat(id) {
     if (!id) { const f = this.p.pack.filter((s) => ITEMS[s.id].heal && ITEMS[s.id].kind !== 'serum').sort((a, b) => ITEMS[a.id].heal - ITEMS[b.id].heal), miss = this.maxHp - this.p.hp; id = (f.find((s) => ITEMS[s.id].heal >= miss) ?? f.at(-1))?.id ?? (this.inPack('serum1') ? 'serum1' : null) }
     const it = ITEMS[id]; if (!it || !this.inPack(id)) { this.say('You have nothing to eat.', 'bad'); return false } if (this.time < this.eatT) return false
@@ -173,29 +164,26 @@ export class Game {
     if (a.kind === 'grave') { const g = this.f.grave; for (const s of g.items) this.give(s.id, s.n); this.f.grave = null; this.say('You recover your materials.', 'good'); this.emit('sound', { s: 'pod' }); this.act = null; return }
     if (a.kind === 'fight') { if (a.o.dead) { this.act = null; return } if (dist(this.p, a.o) > this.range() + 0.5) { this.approach(); return } }
     a.t += dt; if (a.t < this.cycle) return
-    const good = a.good; a.t = 0; a.pressed = a.good = false; a.hit++; this.deal(a)
-    if (a.kind === 'gather') this.gatherHit(a, good); else if (a.kind === 'fight') this.strike(a.o, good);
-    else if (a.kind === 'study' && (a.hit >= 2 || good)) { const l = a.o; this.act = null; if (this.f.studied[l.id]) { this.say(`${W.LM_NAME[l.id]}: MOTE already has this on file.`); return } this.f.studied[l.id] = true; this.gain('xenology', XPZ[l.zone] * 7); this.give('data', 2); this.say(`You study ${W.LM_NAME[l.id]}.`, 'good'); this.emit('sound', { s: 'scan' }) }
+    a.t = 0; if (a.kind === 'gather') this.gatherHit(a); else if (a.kind === 'fight') this.strike(a.o)
+    else if (a.kind === 'study') { const l = a.o; this.act = null; if (this.f.studied[l.id]) { this.say(`${W.LM_NAME[l.id]}: MOTE already has this on file.`); return } this.f.studied[l.id] = true; this.gain('xenology', XPZ[l.zone] * 7); this.give('data', 2); this.say(`You study ${W.LM_NAME[l.id]}.`, 'good'); this.emit('sound', { s: 'scan' }) }
   }
-  gatherHit(a, good) {
-    const n = a.o, d = NODES[n.type], g = GATHER[d.kind], over = this.tier(g.tool ?? '') - d.tier
+  /** Every swing lands, and half of them bring up two. */
+  gatherHit(a) {
+    const n = a.o, d = NODES[n.type]
     this.emit('swing', { kind: d.kind, x: n.x, z: n.z, zone: d.zone })
-    if (good || this.rnd() < clamp(0.46 + (this.lv(d.skill) - d.level) * 0.022 + (g.tool ? over * 0.07 : 0.1), 0.46, 0.94)) {
-      const k = good && this.rnd() < 0.5 ? 2 : 1, left = this.add(d.item, k); if (left === k) { this.say('Your pack is full.', 'bad'); this.emit('sound', { s: 'full' }); this.act = null; return }
-      this.gain(d.skill, d.xp * (good ? 1.35 : 1)); this.tally('gather', n.type, 1); n.left--
-      if (a.want && this.isMet(a.want)) { a.want = this.wanted(n.type); if (!a.want) { this.act = null; this.say(`That is enough ${d.name.toLowerCase()} for now.`, 'good') } }
-      if (n.left <= 0) { n.back = this.time + 26 + this.rnd() * 10; this.emit('spent', { id: n.id }); const nx = this.act && this.nearest(n.type, n, 9); this.act = null; if (nx) this.use('gather', nx.id, a.want) }
-    }
+    const k = this.rnd() < 0.5 ? 2 : 1, left = this.add(d.item, k); if (left === k) { this.say('Your pack is full.', 'bad'); this.emit('sound', { s: 'full' }); this.act = null; return }
+    this.gain(d.skill, d.xp * 1.35); this.tally('gather', n.type, 1); n.left--
+    if (a.want && this.isMet(a.want)) { a.want = this.wanted(n.type); if (!a.want) { this.act = null; this.say(`That is enough ${d.name.toLowerCase()} for now.`, 'good') } }
+    if (n.left <= 0) { n.back = this.time + 26 + this.rnd() * 10; this.emit('spent', { id: n.id }); const nx = this.act && this.nearest(n.type, n, 9); this.act = null; if (nx) this.use('gather', nx.id, a.want) }
   }
   /** What the guide wants from this kind of node right now, or undefined if you are gathering for yourself. */
   wanted(type) { const n = this.guide(); return n?.do === 'gather' && n.need && (n.type === type || n.need.item === NODES[type].item) ? n.need : undefined }
   isMet(w) { return w.item ? this.count(w.item) >= w.n : w.skill ? this.lv(w.skill) >= w.level : (this.f.tasks[w.task]?.s === 'done' || this.f.tasks[w.task]?.n >= w.n) }
   nearest(type, from = this.p, max = 1e9) { let b = null, bd = max; for (const n of this.byType[type]) if (!n.back) { const q = dist(n, from); if (q < bd) { bd = q; b = n } } return b }
-  strike(m, good) {
+  strike(m) {
     const M = MOBS[m.type], w = ITEMS[this.p.gear.weapon], c = this.lv('combat'); m.aggro = true; m.calm = 0; this.emit('attack', { gun: !!w?.gun, id: m.id })
-    if (!good && this.rnd() > clamp(0.86 + (c - M.level) * 0.015, 0.55, 0.97)) { this.emit('hit', { id: m.id, n: 0 }); return }
-    let n = (w?.power ?? 2) * (1 + c * 0.02) * (0.8 + this.rnd() * 0.4) * (good ? 1.45 : 1); if (this.buff('fury') || this.buff('nexus')) n *= 1.25
-    n = Math.max(1, Math.round(n)); m.hp -= n; this.emit('hit', { id: m.id, n, good })
+    let n = (w?.power ?? 2) * (1 + c * 0.02) * (0.8 + this.rnd() * 0.4) * 1.45; if (this.buff('fury') || this.buff('nexus')) n *= 1.25
+    n = Math.max(1, Math.round(n)); m.hp -= n; this.emit('hit', { id: m.id, n })
     if (m.hp <= 0) this.slay(m, M)
   }
   slay(m, M) {
@@ -204,7 +192,7 @@ export class Game {
     for (const [id, c] of Object.entries(M.drops)) if (this.rnd() < c) this.give(id, 1)
     if (M.boss) { this.p.beads += 40 * M.zone; this.say(`${M.name} falls.`, 'good') } this.f.kills[m.type] = (this.f.kills[m.type] ?? 0) + 1; this.tally('kill', m.type, 1)
   }
-  /** Making things is instant: there is no timing press, so the xp sits where an average one used to land. */
+  /** Making things is instant: so its xp carries a little extra for the time a long job would have taken. */
   finishCraft(id, times) {
     const r = RECIPES[id]; for (const [k, n] of Object.entries(r.cost)) this.spend(k, n * times)
     this.gain(r.skill, r.xp * times * 1.12); this.f.made[id] = (this.f.made[id] ?? 0) + times
