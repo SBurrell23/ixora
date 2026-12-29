@@ -178,7 +178,7 @@ export class Game {
     const k = this.rnd() < 0.5 ? 2 : 1, left = this.add(d.item, k); if (left === k) { this.say('Your pack is full.', 'bad'); this.emit('sound', { s: 'full' }); this.act = null; return }
     this.gain(d.skill, d.xp * 1.35); this.tally('gather', n.type, 1); n.left--
     if (a.want && this.isMet(a.want)) { a.want = this.wanted(n.type); if (!a.want) { this.act = null; this.say(`That is enough ${d.name.toLowerCase()} for now.`, 'good') } }
-    if (n.left <= 0) { n.back = this.time + 26 + this.rnd() * 10; this.emit('spent', { id: n.id }); const nx = this.act && this.nearest(n.type, n, 9); this.act = null; if (nx) this.use('gather', nx.id, a.want) }
+    if (n.left <= 0) { n.back = this.time + 26 + this.rnd() * 10; this.emit('spent', { id: n.id }); this.act = null } // the next one is the player's to choose
   }
   /** What the guide wants from this kind of node right now, or undefined if you are gathering for yourself. */
   wanted(type) { const n = this.guide(); return n?.do === 'gather' && n.need && (n.type === type || n.need.item === NODES[type].item) ? n.need : undefined }
