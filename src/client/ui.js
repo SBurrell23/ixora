@@ -100,7 +100,9 @@ export class UI {
   msg(text, kind = '') { const l = $('#log'), d = document.createElement('div'); d.className = kind; d.textContent = text; l.append(d); while (l.children.length > 8) l.firstChild.remove(); setTimeout(() => (d.style.opacity = 0.45), 14000) }
   drop(img, n, color = '#fff') { const d = document.createElement('div'); d.style.color = color; d.innerHTML = `+${n}${this.img(img)}`; $('#drops').append(d); setTimeout(() => d.remove(), 1700); while ($('#drops').children.length > 6) $('#drops').firstChild.remove() }
   banner(t, s = '', c) { const b = $('#banner'); b.innerHTML = `<div style="--c:${c ?? '#ffdf8a'}"><h1>${t}</h1><p>${s}</p></div>` }
-  splat(view, x, y, z, text, color) { const [a, b] = view.project(x, y, z), d = document.createElement('div'); d.className = 'splat'; d.style.cssText = `position:absolute;color:${color};transform:translate(${a + (Math.random() - 0.5) * 24}px,${b}px) translate(-50%,-50%)`; d.textContent = text; $('#labels').append(d); setTimeout(() => d.remove(), 950) }
+  /** Text floating up from the pilot. While the busy bubble shows, it starts clear above it and its label. */
+  heroSplat(view, y, text, color) { const p = this.g.p, r = $('#busy'), on = r.classList.contains('on'); this.splat(view, p.x, W.height(p.x, p.z) + (on ? 2.5 : y), p.z, text, color, on ? ($('#busy span').textContent ? 54 : 34) : 0) }
+  splat(view, x, y, z, text, color, up = 0) { const [a, b] = view.project(x, y, z), d = document.createElement('div'); d.className = 'splat'; d.style.cssText = `position:absolute;color:${color};transform:translate(${a + (Math.random() - 0.5) * 24}px,${b - up}px) translate(-50%,-50%)`; d.textContent = text; $('#labels').append(d); setTimeout(() => d.remove(), 950) }
 
   // -- each frame -------------------------------------------------------------------------------------------------------------------------------
   frameTick(dt, view) {

@@ -46,14 +46,14 @@ function events() {
     case 'msg': ui.msg(e.text, e.kind); break
     case 'xp': ui.drop(SKILLS[e.skill].icon, e.n, SKILLS[e.skill].color); break
     case 'level': A.fx('level'); ui.banner(`${SKILLS[e.skill].name} ${e.level}`, 'Level up', SKILLS[e.skill].color); view.burst(p.x, W.height(p.x, p.z) + 1.6, p.z, SKILLS[e.skill].color, 18, 3.4); break
-    case 'item': A.fx('item'); ui.splat(view, p.x, W.height(p.x, p.z) + 2.2, p.z, `+${e.n} ${nameOf(e.id)}`, '#ffe9b0'); break
+    case 'item': A.fx('item'); ui.heroSplat(view, 2.2, `+${e.n} ${nameOf(e.id)}`, '#ffe9b0'); break
     case 'swing': A.fx({ wood: 'chop', ore: 'mine', min: 'mine', fib: 'pick', crop: 'pick' }[e.kind] ?? e.kind); CHIP[e.kind].forEach((c) => view.burst(e.x, W.height(e.x, e.z) + (e.kind === 'wood' ? 1 : 0.5), e.z, c, 5)); break
     case 'spent': case 'grown': case 'pod': view.dirty = true; break
     case 'attack': view.hero.play('swing'); A.fx(e.gun ? 'shot' : 'swing'); if (e.gun) view.beam(e.id); break
     case 'hit': { const m = mob(e.id); if (!m) break; ui.splat(view, m.x, top(m) + 0.3, m.z, e.n, '#fff'); A.fx('hit'); const q = view.mobs.get(m.id); if (q) q.r.flash = 0.25; view.burst(m.x, top(m) * 0.6 + W.height(m.x, m.z) * 0.4, m.z, '#ff8a6a', 4); break }
     case 'bite': view.mobs.get(e.id)?.r.play('bite'); break
-    case 'hurt': if (e.n) { A.fx('hurt'); view.hero.flash = 0.25; $('#hurt').style.opacity = Math.min(0.75, 0.2 + e.n / game.maxHp); setTimeout(() => ($('#hurt').style.opacity = game.p.hp < game.maxHp * 0.3 ? 0.35 : 0), 160) } ui.splat(view, p.x, W.height(p.x, p.z) + 1.9, p.z, e.n ? '-' + e.n : 'dodge', e.n ? '#ff6a50' : '#a8d8ff'); if (p.hp < game.maxHp * 0.6) tip('eat', 'You are hurt. Press F to eat, and keep some grilled fish on you.'); break
-    case 'heal': ui.splat(view, p.x, W.height(p.x, p.z) + 1.9, p.z, '+' + e.n, '#9be36a'); break
+    case 'hurt': if (e.n) { A.fx('hurt'); view.hero.flash = 0.25; $('#hurt').style.opacity = Math.min(0.75, 0.2 + e.n / game.maxHp); setTimeout(() => ($('#hurt').style.opacity = game.p.hp < game.maxHp * 0.3 ? 0.35 : 0), 160) } ui.heroSplat(view, 1.9, e.n ? '-' + e.n : 'dodge', e.n ? '#ff6a50' : '#a8d8ff'); if (p.hp < game.maxHp * 0.6) tip('eat', 'You are hurt. Press F to eat, and keep some grilled fish on you.'); break
+    case 'heal': ui.heroSplat(view, 1.9, '+' + e.n, '#9be36a'); break
     case 'death': { const m = mob(e.id), q = view.mobs.get(e.id); if (q) q.dying = 0.01; A.fx('death'); view.burst(m.x, top(m) * 0.7 + W.height(m.x, m.z) * 0.3, m.z, '#e8d8b0', 12, 3); if (MOBS[m.type].boss) { view.shake = 0.8; A.fx('built'); ui.banner(MOBS[m.type].name, 'Defeated') } break }
     case 'aggro': { const M = MOBS[mob(e.id).type]; if (M.boss) { A.fx('roar'); view.shake = 0.7; ui.banner(M.name, 'Move when the ground turns red', '#ff7a5a') } if (M.special) tip('red', 'Red ground means it is about to hurt. Step off it.'); break }
     case 'boom': A.fx('boom'); view.shake = 0.25; for (let i = 0; i < 10; i++) view.burst(e.x + (Math.random() - 0.5) * e.r * 1.5, W.height(e.x, e.z) + 0.2, e.z + (Math.random() - 0.5) * e.r * 1.5, '#ff9a5a', 2, 3); break
