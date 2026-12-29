@@ -48,6 +48,17 @@ export class Game {
     if (!quiet && n > left) this.emit('item', { id, n: n - left }); return left
   }
   give(id, n = 1) { const l = this.add(id, n); if (l) { this.p.locker[id] = (this.p.locker[id] ?? 0) + l; this.say(`Pack full: ${l} ${nameOf(id)} sent to your locker.`) } }
+  /** The pack as you see it: one entry per slot, a stack or null. Stacks remember their slot; new ones take the first gap. */
+  layout() {
+    const out = Array(this.slots).fill(null), loose = []; for (const s of this.p.pack) if (s.at >= 0 && s.at < out.length && !out[s.at]) out[s.at] = s; else loose.push(s)
+    for (const s of loose) { s.at = out.indexOf(null); if (s.at >= 0) out[s.at] = s } return out
+  }
+  /** Put a stack in another slot. It swaps with what is there, or tops it up if it is the same thing. */
+  rearrange(from, to) {
+    const l = this.layout(), a = l[from], b = l[to]; if (!a || from === to || !(to >= 0 && to < l.length)) return false
+    if (b?.id === a.id && b.n < STACK && a.n < STACK) { const k = Math.min(a.n, STACK - b.n); b.n += k; a.n -= k; if (!a.n) this.p.pack.splice(this.p.pack.indexOf(a), 1); return true }
+    a.at = to; if (b) b.at = from; return true
+  }
   takePack(id, n) { for (let i = this.p.pack.length - 1; i >= 0 && n; i--) { const s = this.p.pack[i]; if (s.id !== id) continue; const k = Math.min(n, s.n); s.n -= k; n -= k; if (!s.n) this.p.pack.splice(i, 1) } return n }
   spend(id, n) { n = this.takePack(id, n); if (n) { this.p.locker[id] -= n; if (this.p.locker[id] <= 0) delete this.p.locker[id] } }
   /** The camp you are standing in, or 0. */

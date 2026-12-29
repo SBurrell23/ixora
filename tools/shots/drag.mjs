@@ -1,0 +1,16 @@
+// Dragging pack items with the mouse: move, swap, let go outside, plain click still eats and wears, right click menu, reload keeps the order.
+import assert from 'node:assert/strict'
+const zz = (ms) => new Promise((r) => setTimeout(r, ms))
+export default async (p, shot) => {
+  await p.goto((process.env.BASE ?? 'http://localhost:5180') + '/?test=1'); await p.waitForSelector('#new', { timeout: 60000 }); await p.click('#new'); await zz(600)
+  await p.evaluate(() => { const g = __ixora.game; for (const [k, n] of [['wood1', 5], ['ore1', 7], ['grill1', 4], ['weapon1', 1], ['fish1', 3]]) g.add(k, n, true); g.p.hp = 10; __ixora.ui.refresh() })
+  const L = () => p.evaluate(() => [...document.querySelectorAll('#body [data-slot]')].map((e) => e.dataset.a?.slice(5) ?? '').join(',').replace(/,+$/, '')), at = (i) => p.evaluate((i) => { const r = document.querySelector(`#body [data-slot="${i}"]`).getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2] }, i)
+  const drag = async (a, b, mid) => { await p.mouse.move(...(Array.isArray(a) ? a : await at(a))); await p.mouse.down(); await p.mouse.move(...(Array.isArray(b) ? b : await at(b)), { steps: 8 }); if (mid) { await zz(350); await shot(mid, { clip: { x: 1020, y: 510, width: 420, height: 350 } }) } await p.mouse.up(); await zz(120) }
+  assert.equal(await L(), 'wood1,ore1,grill1,weapon1,fish1'); await drag(0, 9, 'd-mid'); assert.equal(await L(), ',ore1,grill1,weapon1,fish1,,,,,wood1'); await drag(1, 4); assert.equal(await L(), ',fish1,grill1,weapon1,ore1,,,,,wood1')
+  const pos = await p.evaluate(() => [__ixora.game.p.x, __ixora.game.p.z]); await drag(2, [500, 400]); assert.equal(await L(), ',fish1,grill1,weapon1,ore1,,,,,wood1', 'let go outside: nothing changes'); assert.deepEqual(await p.evaluate(() => [__ixora.game.p.x, __ixora.game.p.z]), pos, 'and the pilot stays put'); assert.equal(await p.$('#ghost'), null)
+  const n = () => p.evaluate(() => __ixora.game.inPack('grill1')); assert.equal(await n(), 4, 'dragging does not eat'); await p.mouse.click(...(await at(2))); await zz(150); assert.equal(await n(), 3, 'a click eats once')
+  await p.mouse.click(...(await at(3))); await zz(150); assert.equal(await p.evaluate(() => __ixora.game.p.gear.weapon), 'weapon1', 'a click wears'); await p.mouse.click(...(await at(4)), { button: 'right' }); await zz(150); assert.ok(await p.$('#menu'), 'right click menu'); await p.mouse.click(700, 100); await zz(100)
+  await p.mouse.click(...(await at(4))); await zz(150); assert.ok(await p.$('#menu'), 'a click on a material opens its menu'); await p.keyboard.press('g'); await zz(300); await p.keyboard.press('i'); await zz(300)
+  const was = await L(); await p.evaluate(() => __ixora.store()); await p.reload(); await p.waitForSelector('#cont', { timeout: 60000 }); await p.click('#cont'); await zz(600); assert.equal(await L(), was, 'order survives a reload'); console.log('after reload', was)
+  const z0 = await p.evaluate(() => __ixora.view.zoom.toFixed(2)); await p.mouse.move(600, 430); for (let i = 0; i < 20; i++) await p.mouse.wheel({ deltaY: 120 }); await zz(900); console.log('starts at zoom', z0, 'furthest', await p.evaluate(() => __ixora.view.zoom.toFixed(2))); await shot('d-far'); console.log('drag: all ok')
+}

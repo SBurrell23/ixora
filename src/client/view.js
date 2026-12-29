@@ -14,7 +14,7 @@ export class View {
     this.game = game; const r = (this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' })); this.quality = 1
     r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap; r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 1.12
     const s = (this.scene = new THREE.Scene()); s.background = shared.uMist.value; s.fog = new THREE.Fog('#000', 1, 2)
-    this.cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 260); this.zoom = this.zoomT = 9.5; this.yaw = this.yawT = Math.PI / 4; this.pitch = 0.64; this.focus = new THREE.Vector3(game.p.x, 0, game.p.z); this.shake = 0
+    this.cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 260); this.zoom = this.zoomT = 8.2; this.yaw = this.yawT = Math.PI / 4; this.pitch = 0.64; this.focus = new THREE.Vector3(game.p.x, 0, game.p.z); this.shake = 0
     this.hemi = new THREE.HemisphereLight('#fff', '#888', 1.5); this.sun = new THREE.DirectionalLight('#fff', 3); this.sun.castShadow = true; this.sun.shadow.mapSize.set(2048, 2048); this.sun.shadow.normalBias = 0.05; this.sun.shadow.bias = -0.0005; this.lamp = new THREE.PointLight('#ffd8a0', 0, 9, 1.6); s.add(this.hemi, this.sun, this.sun.target, this.lamp)
     this.look = { sun: C('#ffe6b8'), sky: C('#bfe8e0'), low: C('#5a6a4a'), shine: 3, fill: 1.4 }
     this.tex = new THREE.DataTexture(new Uint8Array(game.seen), SEEN, SEEN, THREE.RedFormat); this.tex.magFilter = this.tex.minFilter = THREE.LinearFilter; this.tex.needsUpdate = true; shared.uSeen.value = this.tex; shared.uFow.value = 1; shared.uSize.value = W.SIZE; this.shown = new Float32Array(game.seen)

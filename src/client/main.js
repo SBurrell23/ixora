@@ -34,7 +34,7 @@ function play(fresh) {
 function ending() {
   const f = game.f, h = Math.floor(f.wonAt / 3600), m = Math.floor((f.wonAt % 3600) / 60); A.song('end')
   const d = screen(`<p class="gold">Ixora shrinks to a green spark in the window.</p><h1 style="font-size:clamp(44px,7vw,84px)">You made it home</h1><p>${h} h ${m} min on the planet. ${Object.values(f.tasks).filter((t) => t.s === 'done').length} of 35 tasks done, ${f.deaths} falls, ${Object.keys(f.studied).length} wonders studied, total level ${SKILL_IDS.reduce((a, k) => a + game.lv(k), 0)}.</p><p>MOTE: "I left the beacon on. In case someone else comes down."</p><button class="go" id="stay">Keep exploring</button><button id="ttl">Title screen</button>`)
-  d.addEventListener('pointerdown', (e) => { if (e.target.id === 'stay') { view.flying = null; view.zoomT = 9.5; view.dirty = true; play() } if (e.target.id === 'ttl') { store(); view.flying = null; title() } }); store()
+  d.addEventListener('pointerdown', (e) => { if (e.target.id === 'stay') { view.flying = null; view.zoomT = 8.2; view.dirty = true; play() } if (e.target.id === 'ttl') { store(); view.flying = null; title() } }); store()
 }
 
 // -- what the rules tell us, shown and heard ---------------------------------------------------------------------------------
@@ -110,7 +110,7 @@ function bind(c) {
     if (h) { game.use(h.kind, h.id); view.ring.position.set(h.o.x, Math.max(W.WATER, W.height(h.o.x, h.o.z)) + 0.06, h.o.z); return }
     walkTo(e.clientX, e.clientY); hold = { x: e.clientX, y: e.clientY, id: e.pointerId, t: 0 }
   })
-  c.addEventListener('wheel', (e) => { view.zoomT = Math.max(5.5, Math.min(10.2, view.zoomT * (e.deltaY > 0 ? 1.1 : 0.9))) }, { passive: true }); c.addEventListener('contextmenu', (e) => e.preventDefault())
+  c.addEventListener('wheel', (e) => { view.zoomT = Math.max(5.5, Math.min(8.7, view.zoomT * (e.deltaY > 0 ? 1.1 : 0.9))) }, { passive: true }); c.addEventListener('contextmenu', (e) => e.preventDefault())
 }
 addEventListener('keydown', (e) => {
   if (!playing || e.ctrlKey || e.metaKey || e.altKey) return; const k = e.key.toLowerCase(); if (e.target.tagName === 'INPUT' && k !== 'escape') return; if (['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(k)) { keys.add(k); if (ui.modal) ui.close(); return } if (e.repeat) return
