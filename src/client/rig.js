@@ -15,7 +15,7 @@ export class Rig {
   play(name) { this.at[name] = performance.now() / 1000 }
   since(name) { return performance.now() / 1000 - (this.at[name] ?? -99) }
   /** Put an item model in the right hand (null empties it). */
-  hold(id) { if (this.heldId === id) return; this.heldId = id; if (this.held) this.held.removeFromParent(); this.held = null; if (!id || !this.j.foreR) return; const o = spawn('i_' + id); o.position.set(0, -0.29, 0.03); o.rotation.set(Math.PI / 2, 0, 0); this.j.foreR.add(o); this.held = o }
+  hold(id) { if (this.heldId === id) return; this.heldId = id; if (this.held) this.held.removeFromParent(); this.held = null; if (!id || !this.j.foreR) return; const o = spawn('i_' + id); o.position.set(0, -0.29, 0.03); o.rotation.set(Math.PI / 2, /^(pick|hatchet|weapon)/.test(id) ? -Math.PI / 2 : 0, 0); /* heads and edges face the way the arm swings */ this.j.foreR.add(o); this.held = o }
   helm(model) { if (this.helmId === model) return; this.helmId = model; this.hat?.removeFromParent(); this.hat = null; const h = this.j.head; h.material.visible = true; if (model) { this.hat = spawn(model); h.add(this.hat) } }
   set(p, x = 0, y = 0, z = 0, k = 1) { const o = this.j[p]; if (!o) return; this.k.add(p); Q.setFromEuler(E.set(x, y, z)); o.quaternion.slerp(Q, k) }
   /** s: { moving, mode, t (0-1 through a work swing), speed } */
@@ -29,7 +29,7 @@ export class Rig {
       let lL = -0.14 * w - sw * 0.82, lR = -0.14 * w + sw * 0.82, kL = 0.12 + w * (0.2 + 1.25 * Math.max(0, Math.cos(ph + 0.35))), kR = 0.12 + w * (0.2 + 1.25 * Math.max(0, -Math.cos(ph + 0.35))), wide = 0.05 * i, lift0 = Math.abs(sw) * 0.05
       lL -= 0.06 * i - sway * 0.05; lR -= 0.06 * i + sway * 0.05; kL += Math.max(0, -sway) * 0.16; kR += Math.max(0, sway) * 0.16
       let tx = 0.17 * w + push * 0.22 + br * 0.018 * i + 0.03, ty = sw * 0.24, tz = -turn * 0.2 * w - c * 0.05 * w + sway * 0.05, hip = [0.03 * w, -sw * 0.16, c * 0.06 * w - sway * 0.06], hx = -tx * 0.7, hY = -ty * 0.8 + turn * 0.45, hz = -tz * 0.6, slide = sway * 0.035
-      let aL = [sw * 0.85 + 0.05 * i, 0, 0.16 + br * 0.02 * i], aR = [-sw * 0.85 + 0.05 * i, 0, -0.16 - br * 0.02 * i], fL = -0.38 * i - w * (1.05 - sw * 0.4) + br * 0.04 * i, fR = -0.38 * i - w * (1.05 + sw * 0.4) - br * 0.04 * i
+      let aL = [sw * 0.85 + 0.05 * i, 0, 0.12 + br * 0.02 * i], aR = [-sw * 0.85 + 0.05 * i, 0, -0.12 - br * 0.02 * i], fL = -0.38 * i - w * (1.05 - sw * 0.4) + br * 0.04 * i, fR = -0.38 * i - w * (1.05 + sw * 0.4) - br * 0.04 * i
       if (!s.moving && (!m || m === 'idle')) {
         // standing about: look around, and now and then roll the shoulders or check the wrist screen
         hY += (Math.sin(T * 0.43) * 0.6 + Math.sin(T * 0.97 + 1) * 0.4) * 0.55 * i; hx += Math.sin(T * 0.71) * 0.07 * i; ty += Math.sin(T * 0.43) * 0.1 * i
@@ -52,7 +52,7 @@ export class Rig {
       if (m === 'dead') { this.body.rotation.x = -Math.PI / 2 } else this.body.rotation.x = 0
       const soft = k * 0.6 // hands and head trail the body a little
       this.set('hips', ...hip, k); this.set('legL', lL - hip[0], -hip[1], wide - hip[2], k); this.set('legR', lR - hip[0], -hip[1], -wide - hip[2], k); this.set('shinL', kL, 0, 0, k); this.set('shinR', kR, 0, 0, k)
-      this.set('torso', tx - hip[0], ty - hip[1], tz - hip[2], k); this.set('head', hx, hY, hz, soft); this.set('armL', ...aL, k); this.set('armR', ...aR, k); this.set('foreL', fL, 0, 0, soft); this.set('foreR', fR, 0, 0, m === 'fight' ? k : soft)
+      this.set('torso', tx - hip[0], ty - hip[1], tz - hip[2], k); this.set('head', hx, hY, hz, soft); this.set('armL', ...aL, k); this.set('armR', ...aR, k); this.set('foreL', fL, 0, -0.07, soft); this.set('foreR', fR, 0, 0.07, m === 'fight' ? k : soft)
       if (j.hips) j.hips.position.x += (this.rest.hips.x + slide - j.hips.position.x) * k
     } else {
       const b = this.since('bite'), lunge = b < 0.45 ? Math.sin((b / 0.45) * Math.PI) : 0, wind = s.wind ? 1 : 0
