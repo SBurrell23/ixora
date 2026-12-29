@@ -68,7 +68,7 @@ function events() {
     case 'step': A.fx(e.chapter ? 'chapter' : 'step'); ui.msg(`Done: ${e.done.title}.`, 'good'); if (e.chapter) setTimeout(() => { ui.banner(`Chapter ${e.chapter}`, CHAPTERS[e.chapter]) }, 900); ui.refresh(); store(); if (e.done.id === 'fibre') tip('skills', 'Every step also asks for skill levels. Click a skill or a task and the arrow will take you to it.'); break
     case 'task': if (e.s === 'done') { A.fx('task'); store() } else A.fx('ui'); break
     case 'beamed': view.snap = true; view.dirty = true; view.burst(p.x, W.height(p.x, p.z) + 1, p.z, '#7ae8e0', 22, 3); store(); break
-    case 'died': view.snap = true; view.dirty = true; ui.close(); A.fx('died'); ui.banner('You blacked out', e.lost ? 'MOTE dragged you to camp. Your materials are in a marked pod where you fell.' : 'MOTE dragged you to camp.', '#ff8a70'); store(); break
+    case 'died': hold = null; view.snap = true; view.dirty = true; ui.close(); A.fx('died'); ui.banner('You blacked out', e.lost ? 'MOTE dragged you to camp. Your materials are in a marked pod where you fell.' : 'MOTE dragged you to camp.', '#ff8a70'); store(); break
     case 'won': A.song(null); A.fx('launch'); $('#ui').classList.add('quiet'); playing = false; view.launch(ending); break
   }
 }
@@ -93,20 +93,31 @@ function guidePath(dt) {
 
 // -- input ------------------------------------------------------------------------------------------------------------------------------
 const NAME = { fight: (o) => ['Attack', `${MOBS[o.type].name}`, `level ${MOBS[o.type].level}`], talk: (o) => ['Talk to', NPCS[o.id].name], study: (o) => ['Study', W.LM_NAME[o.id], game.f.studied[o.id] ? 'on file' : ''], pod: () => ['Open', 'supply pod'], gate: () => ['Open', 'the way through'], grave: () => ['Recover', 'your materials'], gather: (o) => { const d = NODES[o.type]; const why = game.gatherBlock(o); return [GATHER[d.kind].verb, d.name.toLowerCase(), why ? `<i class="bad">${why.split('.')[0]}</i>` : `${SKILLS[d.skill].name} ${d.level}`] }, station: (o, id) => { const [z, k] = id.split(':'); const built = z > 1 ? game.f.outposts[z] : ['locker', 'beacon'].includes(k) || game.f.stations[k]; return built ? ['Use', { locker: 'locker', beacon: 'beacon', cradle: 'the ship' }[k] ?? nameOf(k).toLowerCase()] : ['Build', z > 1 ? 'an outpost here' : nameOf(k).toLowerCase()] } }
+function walkTo(mx, my) { const [x, z] = view.ground(mx, my); game.moveTo(x, z); view.click.position.set(x, Math.max(W.WATER, W.height(x, z)) + 0.06, z); view.clickT = 0 }
+// Holding the button down on open ground leads the pilot after the pointer. A quick click still just walks there.
+let hold = null
+const HOLD = 0.2, letGo = (e) => { if (!hold || (e && e.pointerId !== hold.id)) return; const h = hold; hold = null; if (h.t < HOLD || !playing) return; game.setSteer(0, 0); if (e?.type === 'pointerup') walkTo(h.x, h.y); else game.stop() }
+addEventListener('pointermove', (e) => { if (hold?.id !== e.pointerId) return; if (e.pointerType === 'mouse' && !(e.buttons & 1)) return letGo({ type: 'lost', pointerId: e.pointerId }); hold.x = e.clientX; hold.y = e.clientY })
+addEventListener('pointerup', letGo); addEventListener('pointercancel', letGo); addEventListener('blur', () => letGo())
+function lead(dt) {
+  if (!hold) return false; if (ui.modal) { letGo(); return false } if ((hold.t += dt) < HOLD) return false
+  const p = game.p, y = W.height(p.x, p.z), [fx, fy] = view.project(p.x, y, p.z), hy = view.project(p.x, y + 1.7, p.z)[1] // pointing at the pilot means stand still
+  if (Math.hypot(hold.x - fx, hold.y - Math.max(hy, Math.min(fy, hold.y))) < 24) game.stop(); else game.follow(...view.ground(hold.x, hold.y)); return true
+}
 function bind(c) {
   c.addEventListener('pointerdown', (e) => {
     if (!playing || e.button) return; A.start(); $('#menu')?.remove(); const h = view.pick(e.clientX, e.clientY), a = game.act
     if (h) { game.use(h.kind, h.id); view.ring.position.set(h.o.x, Math.max(W.WATER, W.height(h.o.x, h.o.z)) + 0.06, h.o.z); return }
-    const [x, z] = view.ground(e.clientX, e.clientY); game.moveTo(x, z); view.click.position.set(x, Math.max(W.WATER, W.height(x, z)) + 0.06, z); view.clickT = 0
+    walkTo(e.clientX, e.clientY); hold = { x: e.clientX, y: e.clientY, id: e.pointerId, t: 0 }
   })
-  c.addEventListener('wheel', (e) => { view.zoomT = Math.max(5.5, Math.min(17, view.zoomT * (e.deltaY > 0 ? 1.1 : 0.9))) }, { passive: true }); c.addEventListener('contextmenu', (e) => e.preventDefault())
+  c.addEventListener('wheel', (e) => { view.zoomT = Math.max(5.5, Math.min(10.2, view.zoomT * (e.deltaY > 0 ? 1.1 : 0.9))) }, { passive: true }); c.addEventListener('contextmenu', (e) => e.preventDefault())
 }
 addEventListener('keydown', (e) => {
   if (!playing || e.ctrlKey || e.metaKey || e.altKey) return; const k = e.key.toLowerCase(); if (e.target.tagName === 'INPUT' && k !== 'escape') return; if (['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(k)) { keys.add(k); if (ui.modal) ui.close(); return } if (e.repeat) return
   const F = { q: () => (view.yawT -= Math.PI / 2), e: () => (view.yawT += Math.PI / 2), f: () => game.eat(), r: () => game.recall(), t: () => ui.open('tech'), m: () => ui.open('map'), escape: () => (ui.modal ? ui.close() : ui.open('set')), i: () => (ui.tab = 'pack'), g: () => (ui.tab = 'gear'), k: () => (ui.tab = 'skills'), l: () => (ui.tab = 'quests') }; if (F[k]) { e.preventDefault(); A.start(); F[k](); ui.refresh() }
 })
 addEventListener('keyup', (e) => keys.delete(e.key.toLowerCase())); addEventListener('blur', () => keys.clear()); document.addEventListener('visibilitychange', () => { if (document.hidden) store() })
-function steer() { const on = (a, b) => keys.has(a) || keys.has(b), u = (on('w', 'arrowup') ? 1 : 0) - (on('s', 'arrowdown') ? 1 : 0), r = (on('d', 'arrowright') ? 1 : 0) - (on('a', 'arrowleft') ? 1 : 0); if (u || r) { const s = Math.sin(view.yaw), c = Math.cos(view.yaw); game.setSteer(-s * u + c * r, -c * u - s * r) } else if (game.steer) game.setSteer(0, 0) }
+function steer(dt) { const on = (a, b) => keys.has(a) || keys.has(b), u = (on('w', 'arrowup') ? 1 : 0) - (on('s', 'arrowdown') ? 1 : 0), r = (on('d', 'arrowright') ? 1 : 0) - (on('a', 'arrowleft') ? 1 : 0); if (u || r) { const s = Math.sin(view.yaw), c = Math.cos(view.yaw); hold = null; game.setSteer(-s * u + c * r, -c * u - s * r) } else if (lead(dt)) return; else if (game.steer) game.setSteer(0, 0) }
 function hover() {
   const el = $('#hover'), over = playing && !ui.modal && document.elementFromPoint(ui.mx ?? 0, ui.my ?? 0)?.id === 'world', h = over ? view.pick(ui.mx, ui.my) : null, a = game.act, t = h?.o ?? (a?.o && a.kind !== 'talk' ? a.o : null); $('#world').style.cursor = h ? 'var(--hand)' : ''
   if (h) { const [v, n, x] = NAME[h.kind](h.o, h.id); ui.paint(el, `${v} ${n}${x ? ` <span>${x}</span>` : ''}`); el.style.transform = `translate(${Math.min(ui.mx + 16, innerWidth - el.offsetWidth - 6)}px,${ui.my + 14}px)` } else ui.paint(el, '')
@@ -115,7 +126,7 @@ function hover() {
 let hv = 0
 function tick(now) {
   requestAnimationFrame(tick); let dt = Math.min(0.1, (now - last) / 1000 || 0); last = now
-  if (playing) { steer(); let t = dt; while (t > 0) { const s = Math.min(0.04, t); game.step(s); t -= s } window.__ixoraStep?.(dt); if (game.seenDirty) ui.fogMap(); events(); if ((saveT += dt) > 20) { saveT = 0; store() } const b = game.mobs.some((m) => m.aggro && !m.dead && MOBS[m.type].boss); if (b !== bossOn) { bossOn = b; A.song(b ? 'boss' : 'z' + game.zone) } ui.frameTick(dt, view); guidePath(dt); if (++hv % 3 === 0) hover() }
+  if (playing) { steer(dt); let t = dt; while (t > 0) { const s = Math.min(0.04, t); game.step(s); t -= s } window.__ixoraStep?.(dt); if (game.seenDirty) ui.fogMap(); events(); if ((saveT += dt) > 20) { saveT = 0; store() } const b = game.mobs.some((m) => m.aggro && !m.dead && MOBS[m.type].boss); if (b !== bossOn) { bossOn = b; A.song(b ? 'boss' : 'z' + game.zone) } ui.frameTick(dt, view); guidePath(dt); if (++hv % 3 === 0) hover() }
   else if ($('.title') && !view.flying) { view.yawT += dt * 0.035 }
   view.frame(dt)
 }

@@ -14,6 +14,7 @@ Play it at https://sburrell23.github.io/ixora/
 | Input | Does |
 | --- | --- |
 | Click | Walk, gather, fight, talk, use |
+| Hold on the ground | Keep walking towards the pointer |
 | W A S D | Walk |
 | Q, E, wheel | Turn the camera a quarter, zoom |
 | F, R | Eat, recall to the crash site |

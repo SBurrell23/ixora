@@ -79,7 +79,14 @@ export class Game {
 
   // -- commands ---------------------------------------------------------------------------------------------------------
   stop() { this.act = null; this.path = []; this.steer = null }
-  moveTo(x, z) { this.stop(); this.foeHold = this.time + 0.5; this.path = W.findPath(this.p.x, this.p.z, x, z, 0, 60000) ?? [] }
+  moveTo(x, z, limit = 60000) { this.stop(); this.foeHold = this.time + 0.5; this.path = W.findPath(this.p.x, this.p.z, x, z, 0, limit) ?? [] }
+  /** Keep heading for a point that keeps moving: straight at it when the way is clear, round things when it is not. Call it every frame. */
+  follow(x, z) {
+    const p = this.p, d = Math.hypot(x - p.x, z - p.z); if (d < 0.6) { this.stop(); return }
+    if (this.time < (this.around ?? 0) && this.path.length) return
+    let clear = true; for (let s = 0.3; s < d && clear; s += 0.3) clear = !W.isBlocked(p.x + ((x - p.x) / d) * s, p.z + ((z - p.z) / d) * s)
+    if (clear) this.setSteer(x - p.x, z - p.z); else { this.around = this.time + 0.25; this.moveTo(x, z, 5000) }
+  }
   setSteer(dx, dz) { if (!dx && !dz) { this.steer = null; return } if (this.act && this.act.kind !== 'fight') this.act = null; if (this.act?.kind === 'fight') this.act = null; this.path = []; this.steer = [dx, dz] }
   /** Walk to something and use it. */
   use(kind, id, want) {
