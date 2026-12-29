@@ -3,7 +3,7 @@ import * as W from './world.js'
 import { ITEMS, NODES, GATHER, MOBS, RECIPES, STATIONS, SKILLS, SKILL_IDS, SOURCES, XPZ, BASE, BUFFS, SLOTS, STACK, SLOTS_BASE, SLOTS_PACK, PARTS, ZONES, NPCS, levelOf, xpFor, nameOf, priceOf, sellOf, SHOP, needsOf } from './data.js'
 import { STORY, TASKS, LOGS } from './quests.js'
 import { mulberry32 } from './rng.js'
-export const SEEN = 256, CYCLE = 1.8, SWING = 1.7, WINDUP = 0.3, MAKE = 1.5, MAKE_BIG = 2.4, RECALL = 240, DAY = 840
+export const SEEN = 256, CYCLE = 1.8, SWING = 1.7, WINDUP = 0.3, MAKE = 1.5, MAKE_BIG = 2.4, EAT = 1.1, RECALL = 240, DAY = 840
 /** Where a moment falls in the day: at (0..1), night (0 light .. 1 dark), dark, and the seconds until that flips. */
 export const clock = (time) => { const at = (time / DAY) % 1, night = clamp((Math.cos((at - 0.78) * Math.PI * 2) - 0.35) * 2.2, 0, 1), dark = at >= NIGHTFALL && at < DAWN; return { at, night, dark, left: (((dark ? DAWN : NIGHTFALL) - at + 1) % 1) * DAY } }
 export const NIGHTFALL = 0.625, DAWN = 0.935
@@ -112,10 +112,12 @@ export class Game {
   }
   /** Seconds per swing, or per thing made. Focus speeds up the work, not the fighting. */
   get cycle() { const a = this.act; return a?.kind === 'fight' ? SWING : (a?.kind === 'craft' ? a.secs : CYCLE) * (this.buff('focus') || this.buff('nexus') ? 0.87 : 1) }
+  /** How far through a mouthful you are, 0 to 1, or null when you are free to eat again. */
+  get eating() { return this.ate && this.time < this.eatT ? 1 - (this.eatT - this.time) / EAT : null }
   eat(id) {
     if (!id) { const f = this.p.pack.filter((s) => ITEMS[s.id].heal && ITEMS[s.id].kind !== 'serum').sort((a, b) => ITEMS[a.id].heal - ITEMS[b.id].heal), miss = this.maxHp - this.p.hp; id = (f.find((s) => ITEMS[s.id].heal >= miss) ?? f.at(-1))?.id ?? (this.inPack('serum1') ? 'serum1' : null) }
     const it = ITEMS[id]; if (!it || !this.inPack(id)) { this.say('You have nothing to eat.', 'bad'); return false } if (this.time < this.eatT) return false
-    if (!it.heal && !it.buff) return false; this.takePack(id, 1); this.eatT = this.time + 1.1
+    if (!it.heal && !it.buff) return false; this.takePack(id, 1); this.eatT = this.time + EAT; this.ate = id
     if (it.heal) { this.p.hp = Math.min(this.maxHp, this.p.hp + it.heal); this.emit('heal', { n: it.heal }) } if (it.feed) this.p.feed = Math.min(100, this.p.feed + it.feed); if (it.buff) { this.p.buffs[it.buff] = it.secs; this.say(`${BUFFS[it.buff][0]}: ${BUFFS[it.buff][1].toLowerCase()} for ${it.secs / 60} minutes.`, 'good') }
     this.emit('sound', { s: it.kind === 'serum' ? 'drink' : 'eat' }); return true
   }

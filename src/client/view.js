@@ -95,7 +95,7 @@ export class View {
     let mode = 'idle', tool = p.gear.weapon ?? null
     if (A && !A.go) { mode = { gather: () => GATHER[NODES[A.o.type].kind].anim, fight: () => 'fight', study: () => 'scan', beam: () => 'beam', craft: () => 'craft' }[A.kind]?.() ?? 'idle'; if (A.kind === 'gather') { const s = GATHER[NODES[A.o.type].kind].tool; tool = s ? p.gear[s] ?? null : mode === 'scan' ? 'data' : null } else if (A.kind === 'study') tool = 'data'; else if (A.kind === 'craft') tool = null }
     if (G.foe && !p.moving && mode === 'idle' && G.mobById.get(G.foe)?.aggro) mode = 'fight'
-    h.hold(tool); h.update(dt, { moving: p.moving, turn: da, mode, t: A && !A.go ? A.t / G.cycle : 0, gun: !!ITEMS[p.gear.weapon]?.gun }); R.visible = !this.flying
+    const bite = G.eating; h.food(bite === null ? null : G.ate, bite); h.hold(tool); h.update(dt, { eat: bite, sip: bite !== null && ITEMS[G.ate].kind === 'serum', moving: p.moving, turn: da, mode, t: A && !A.go ? A.t / G.cycle : 0, gun: !!ITEMS[p.gear.weapon]?.gun }); R.visible = !this.flying
     shared.uHero.value.set(p.x, y + 0.9, p.z).applyMatrix4(c.matrixWorldInverse); this.lamp.position.set(p.x, y + 2.4, p.z)
     // MOTE hovers at your shoulder
     V.set(p.x - Math.sin(p.dir) * 0.7 + Math.cos(p.dir) * 0.95, y + 1.75 + Math.sin(T * 2) * 0.1, p.z - Math.cos(p.dir) * 0.7 - Math.sin(p.dir) * 0.95); this.mp.lerp(V, Math.min(1, dt * 4)); if (this.mp.distanceTo(V) > 12) this.mp.copy(V); this.mote.root.position.copy(this.mp); this.mote.root.rotation.y += Math.atan2(Math.sin(p.dir - this.mote.root.rotation.y), Math.cos(p.dir - this.mote.root.rotation.y)) * Math.min(1, dt * 5); this.mote.update(dt, {}); this.mote.root.visible = !this.flying

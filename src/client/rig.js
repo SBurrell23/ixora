@@ -16,6 +16,11 @@ export class Rig {
   since(name) { return performance.now() / 1000 - (this.at[name] ?? -99) }
   /** Put an item model in the right hand (null empties it). */
   hold(id) { if (this.heldId === id) return; this.heldId = id; if (this.held) this.held.removeFromParent(); this.held = null; if (!id || !this.j.foreR) return; const o = spawn('i_' + id); o.position.set(0, -0.29, 0.03); o.rotation.set(Math.PI / 2, /^(pick|hatchet|weapon)/.test(id) ? -Math.PI / 2 : 0, 0); /* heads and edges face the way the arm swings */ this.j.foreR.add(o); this.held = o }
+  /** What is being eaten, in the left hand: it shrinks with each of two bites and is gone before the hand comes down. */
+  food(id, k) {
+    if (this.foodId !== id) { this.foodId = id; this.snack?.removeFromParent(); this.snack = null; if (id && this.j.foreL) { const o = spawn('i_' + id); this.snackS = 0.2 / Math.max(0.2, ...new THREE.Box3().setFromObject(o).getSize(new THREE.Vector3()).toArray()); o.position.set(0, -0.37, 0.05); this.j.foreL.add(o); this.snack = o } }
+    if (this.snack) { this.snack.visible = k < 0.74; this.snack.scale.setScalar(this.snackS * (k < 0.36 ? 1 : k < 0.56 ? 0.75 : 0.5)) }
+  }
   helm(model) { if (this.helmId === model) return; this.helmId = model; this.hat?.removeFromParent(); this.hat = null; const h = this.j.head; h.material.visible = true; if (model) { this.hat = spawn(model); h.add(this.hat) } }
   set(p, x = 0, y = 0, z = 0, k = 1) { const o = this.j[p]; if (!o) return; this.k.add(p); Q.setFromEuler(E.set(x, y, z)); o.quaternion.slerp(Q, k) }
   /** s: { moving, mode, t (0-1 through a work swing), speed } */
@@ -50,9 +55,12 @@ export class Rig {
       }
       const drop = (l, n) => 0.42 * (1 - Math.cos(l)) + 0.44 * (1 - Math.cos(l + n)); hy = lift0 - Math.min(drop(lL, kL), drop(lR, kR))
       if (m === 'dead') { this.body.rotation.x = -Math.PI / 2 } else this.body.rotation.x = 0
+      // a mouthful, over whatever else is going on: the left hand comes up to the mouth, two bites, and down again
+      const e = s.eat ?? null, up2 = e === null ? 0 : seg(e, 0, 0.24) - seg(e, 0.78, 1), nod = e === null ? 0 : up2 * Math.sin(Math.max(0, Math.min(1, (e - 0.26) / 0.5)) * Math.PI * 4)
+      if (up2 > 0) { aL = [mix(aL[0], -1.35 + nod * 0.05, up2), mix(aL[1], -0.60, up2), mix(aL[2], 0.10, up2)]; fL = mix(fL, -1.85, up2); hx = mix(hx, s.sip ? -0.3 : 0.12 + nod * 0.09, up2); hY = mix(hY, 0.12, up2) }
       const soft = k * 0.6 // hands and head trail the body a little
       this.set('hips', ...hip, k); this.set('legL', lL - hip[0], -hip[1], wide - hip[2], k); this.set('legR', lR - hip[0], -hip[1], -wide - hip[2], k); this.set('shinL', kL, 0, 0, k); this.set('shinR', kR, 0, 0, k)
-      this.set('torso', tx - hip[0], ty - hip[1], tz - hip[2], k); this.set('head', hx, hY, hz, soft); this.set('armL', ...aL, k); this.set('armR', ...aR, k); this.set('foreL', fL, 0, -0.07, soft); this.set('foreR', fR, 0, 0.07, m === 'fight' ? k : soft)
+      this.set('torso', tx - hip[0], ty - hip[1], tz - hip[2], k); this.set('head', hx, hY, hz, soft); this.set('armL', ...aL, k); this.set('armR', ...aR, k); this.set('foreL', fL, 0, -0.07, up2 > 0 ? k : soft); this.set('foreR', fR, 0, 0.07, m === 'fight' ? k : soft)
       if (j.hips) j.hips.position.x += (this.rest.hips.x + slide - j.hips.position.x) * k
     } else {
       const b = this.since('bite'), lunge = b < 0.45 ? Math.sin((b / 0.45) * Math.PI) : 0, wind = s.wind ? 1 : 0
