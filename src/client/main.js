@@ -108,7 +108,7 @@ addEventListener('keydown', (e) => {
 addEventListener('keyup', (e) => keys.delete(e.key.toLowerCase())); addEventListener('blur', () => keys.clear()); document.addEventListener('visibilitychange', () => { if (document.hidden) store() })
 function steer() { const on = (a, b) => keys.has(a) || keys.has(b), u = (on('w', 'arrowup') ? 1 : 0) - (on('s', 'arrowdown') ? 1 : 0), r = (on('d', 'arrowright') ? 1 : 0) - (on('a', 'arrowleft') ? 1 : 0); if (u || r) { const s = Math.sin(view.yaw), c = Math.cos(view.yaw); game.setSteer(-s * u + c * r, -c * u - s * r) } else if (game.steer) game.setSteer(0, 0) }
 function hover() {
-  const el = $('#hover'), over = playing && !ui.modal && document.elementFromPoint(ui.mx ?? 0, ui.my ?? 0)?.id === 'world', h = over ? view.pick(ui.mx, ui.my) : null, a = game.act, t = h?.o ?? (a?.o && a.kind !== 'talk' ? a.o : null); $('#world').style.cursor = h ? 'pointer' : 'default'
+  const el = $('#hover'), over = playing && !ui.modal && document.elementFromPoint(ui.mx ?? 0, ui.my ?? 0)?.id === 'world', h = over ? view.pick(ui.mx, ui.my) : null, a = game.act, t = h?.o ?? (a?.o && a.kind !== 'talk' ? a.o : null); $('#world').style.cursor = h ? 'var(--hand)' : ''
   if (h) { const [v, n, x] = NAME[h.kind](h.o, h.id); ui.paint(el, `${v} ${n}${x ? ` <span>${x}</span>` : ''}`); el.style.transform = `translate(${Math.min(ui.mx + 16, innerWidth - el.offsetWidth - 6)}px,${ui.my + 14}px)` } else ui.paint(el, '')
   view.ring.visible = !!t && playing; if (t) { view.ring.position.set(t.x, Math.max(W.WATER, W.height(t.x, t.z)) + 0.06, t.z); view.ring.scale.setScalar(a?.kind === 'fight' || h?.kind === 'fight' ? (MOBS[t.type]?.r ?? 0.5) * 2 : 1.4) }
 }

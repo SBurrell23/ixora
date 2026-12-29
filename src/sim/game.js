@@ -3,7 +3,7 @@ import * as W from './world.js'
 import { ITEMS, NODES, GATHER, MOBS, RECIPES, STATIONS, SKILLS, SKILL_IDS, SOURCES, XPZ, BASE, BUFFS, SLOTS, STACK, SLOTS_BASE, SLOTS_PACK, PARTS, ZONES, NPCS, levelOf, xpFor, nameOf, priceOf, sellOf, SHOP, needsOf } from './data.js'
 import { STORY, TASKS, LOGS } from './quests.js'
 import { mulberry32 } from './rng.js'
-export const SEEN = 256, CYCLE = 1.8, SWING = 1.7, RECALL = 240, DAY = 840
+export const SEEN = 256, CYCLE = 1.8, SWING = 1.7, WINDUP = 0.3, MAKE = 1.5, MAKE_BIG = 2.4, RECALL = 240, DAY = 840
 /** Where a moment falls in the day: at (0..1), night (0 light .. 1 dark), dark, and the seconds until that flips. */
 export const clock = (time) => { const at = (time / DAY) % 1, night = clamp((Math.cos((at - 0.78) * Math.PI * 2) - 0.35) * 2.2, 0, 1), dark = at >= NIGHTFALL && at < DAWN; return { at, night, dark, left: (((dark ? DAWN : NIGHTFALL) - at + 1) % 1) * DAY } }
 export const NIGHTFALL = 0.625, DAWN = 0.935
@@ -92,8 +92,10 @@ export class Game {
     return F[kind]?.()
   }
   range(a = this.act) { const o = a.o; return a.kind === 'fight' ? (ITEMS[this.p.gear.weapon]?.range ?? 1.5) + MOBS[o.type].r : { gather: NODES[o.type]?.kind === 'fish' ? 2.3 : 1.75, talk: 2, study: 5, pod: 1.9, gate: 3, grave: 1.6, station: a.o.st === 'cradle' ? 5.6 : a.o.st === 'beacon' ? 1.2 : 2.1 }[a.kind] }
+  /** In reach: a fight opens with an almost immediate blow, as long as the last one is far enough back. */
+  ready(a) { a.t = a.kind === 'fight' ? SWING - Math.max(WINDUP, (this.nextHit ?? 0) - this.time) : 0; a.tries = 0 }
   approach() {
-    const a = this.act, r = this.range(); if (dist(this.p, a.o) <= r) { this.path = []; a.go = false; return true }
+    const a = this.act, r = this.range(); if (dist(this.p, a.o) <= r) { this.path = []; if (a.go) { a.go = false; this.ready(a) } return true }
     const p = W.findPath(this.p.x, this.p.z, a.o.x, a.o.z, r - 0.15); if (!p) { this.say('You cannot get there from here.', 'bad'); this.act = null; return false }
     this.path = p; a.go = true; a.px = a.o.x; a.pz = a.o.z; return true
   }
@@ -105,10 +107,11 @@ export class Game {
   }
   craft(id, times = 1) {
     const why = this.blocker(id); if (why) { this.say(why + '.', 'bad'); return false }
-    const r = RECIPES[id]; const n = r.build || ['gear', 'key'].includes(ITEMS[id].kind) ? 1 : Math.min(times, this.canTimes(id)); this.stop(); const s = r.build ? this.siteOf(id) : this.stationsOf(r.at ?? '').sort((a, b) => dist(a, this.p) - dist(b, this.p))[0]; if (s) this.p.dir = Math.atan2(s.x - this.p.x, s.z - this.p.z); this.finishCraft(id, n); return true
+    const r = RECIPES[id]; const n = r.build || ['gear', 'key'].includes(ITEMS[id].kind) ? 1 : Math.min(times, this.canTimes(id)); this.stop(); const s = r.build ? this.siteOf(id) : this.stationsOf(r.at ?? '').sort((a, b) => dist(a, this.p) - dist(b, this.p))[0]; if (s) this.p.dir = Math.atan2(s.x - this.p.x, s.z - this.p.z); 
+    if (r.build) this.finishCraft(id, 1); else this.act = { kind: 'craft', id, n, done: 0, t: 0, secs: ['gear', 'key'].includes(ITEMS[id].kind) ? MAKE_BIG : MAKE }; return true
   }
-  /** Seconds per swing. Focus speeds up the work, not the fighting. */
-  get cycle() { return this.act?.kind === 'fight' ? SWING : CYCLE * (this.buff('focus') || this.buff('nexus') ? 0.87 : 1) }
+  /** Seconds per swing, or per thing made. Focus speeds up the work, not the fighting. */
+  get cycle() { const a = this.act; return a?.kind === 'fight' ? SWING : (a?.kind === 'craft' ? a.secs : CYCLE) * (this.buff('focus') || this.buff('nexus') ? 0.87 : 1) }
   eat(id) {
     if (!id) { const f = this.p.pack.filter((s) => ITEMS[s.id].heal && ITEMS[s.id].kind !== 'serum').sort((a, b) => ITEMS[a.id].heal - ITEMS[b.id].heal), miss = this.maxHp - this.p.hp; id = (f.find((s) => ITEMS[s.id].heal >= miss) ?? f.at(-1))?.id ?? (this.inPack('serum1') ? 'serum1' : null) }
     const it = ITEMS[id]; if (!it || !this.inPack(id)) { this.say('You have nothing to eat.', 'bad'); return false } if (this.time < this.eatT) return false
@@ -144,10 +147,10 @@ export class Game {
     const p = this.p; let d = this.speed * dt; p.moving = false
     if (this.steer) { const [dx, dz] = this.steer, L = Math.hypot(dx, dz), nx = p.x + (dx / L) * d, nz = p.z + (dz / L) * d; p.dir = Math.atan2(dx, dz); if (!W.isBlocked(nx, nz)) { p.x = nx; p.z = nz; p.moving = true } else if (!W.isBlocked(nx, p.z)) { p.x = nx; p.moving = true } else if (!W.isBlocked(p.x, nz)) { p.z = nz; p.moving = true } this.idle = 0; return }
     const a = this.act
-    if (a?.kind === 'fight' && a.go && this.path.length && dist(p, a.o) <= this.range() - 0.1) { this.path = []; a.go = false }
+    if (a?.kind === 'fight' && a.go && this.path.length && dist(p, a.o) <= this.range() - 0.1) { this.path = []; a.go = false; this.ready(a) }
     while (d > 0 && this.path.length) { const [x, z] = this.path[0], L = Math.hypot(x - p.x, z - p.z); p.moving = true; if (L > 0.01) p.dir = Math.atan2(x - p.x, z - p.z); if (L <= d) { p.x = x; p.z = z; d -= L; this.path.shift() } else { p.x += ((x - p.x) / L) * d; p.z += ((z - p.z) / L) * d; d = 0 } }
     if (p.moving) this.idle = 0; else this.idle += dt
-    if (a?.go && !this.path.length) { if (dist(p, a.o) <= this.range() + 0.2) { a.go = false; a.t = 0 } else if ((a.tries = (a.tries ?? 0) + 1) < 40) this.approach(); else this.act = null }
+    if (a?.go && !this.path.length) { if (dist(p, a.o) <= this.range() + 0.2) { a.go = false; this.ready(a) } else if ((a.tries = (a.tries ?? 0) + 1) < 40 || a.kind === 'fight') this.approach(); else this.act = null }
   }
   work(dt) {
     const a = this.act
@@ -162,8 +165,9 @@ export class Game {
     if (a.kind === 'pod') { this.openPod(a.o); this.act = null; return }
     if (a.kind === 'gate') { this.openGate(a.id); this.act = null; return }
     if (a.kind === 'grave') { const g = this.f.grave; for (const s of g.items) this.give(s.id, s.n); this.f.grave = null; this.say('You recover your materials.', 'good'); this.emit('sound', { s: 'pod' }); this.act = null; return }
-    if (a.kind === 'fight') { if (a.o.dead) { this.act = null; return } if (dist(this.p, a.o) > this.range() + 0.5) { this.approach(); return } }
+    if (a.kind === 'fight') { if (a.o.dead) { this.act = null; return } if (dist(this.p, a.o) > this.range() + (SWING - a.t <= WINDUP ? 1.4 : 0.5)) { this.approach(); return } }
     a.t += dt; if (a.t < this.cycle) return
+    if (a.kind === 'craft') { a.t = 0; this.finishCraft(a.id, 1); if (++a.done >= a.n || this.act !== a) { if (this.act === a) this.act = null; return } const why = this.blocker(a.id); if (why) { this.say(why + '.', 'bad'); this.act = null } return }
     a.t = 0; if (a.kind === 'gather') this.gatherHit(a); else if (a.kind === 'fight') this.strike(a.o)
     else if (a.kind === 'study') { const l = a.o; this.act = null; if (this.f.studied[l.id]) { this.say(`${W.LM_NAME[l.id]}: MOTE already has this on file.`); return } this.f.studied[l.id] = true; this.gain('xenology', XPZ[l.zone] * 7); this.give('data', 2); this.say(`You study ${W.LM_NAME[l.id]}.`, 'good'); this.emit('sound', { s: 'scan' }) }
   }
@@ -181,7 +185,7 @@ export class Game {
   isMet(w) { return w.item ? this.count(w.item) >= w.n : w.skill ? this.lv(w.skill) >= w.level : (this.f.tasks[w.task]?.s === 'done' || this.f.tasks[w.task]?.n >= w.n) }
   nearest(type, from = this.p, max = 1e9) { let b = null, bd = max; for (const n of this.byType[type]) if (!n.back) { const q = dist(n, from); if (q < bd) { bd = q; b = n } } return b }
   strike(m) {
-    const M = MOBS[m.type], w = ITEMS[this.p.gear.weapon], c = this.lv('combat'); m.aggro = true; m.calm = 0; this.emit('attack', { gun: !!w?.gun, id: m.id })
+    const M = MOBS[m.type], w = ITEMS[this.p.gear.weapon], c = this.lv('combat'); m.aggro = true; m.calm = 0; this.nextHit = this.time + SWING; this.emit('attack', { gun: !!w?.gun, id: m.id })
     let n = (w?.power ?? 2) * (1 + c * 0.02) * (0.8 + this.rnd() * 0.4) * 1.45; if (this.buff('fury') || this.buff('nexus')) n *= 1.25
     n = Math.max(1, Math.round(n)); m.hp -= n; this.emit('hit', { id: m.id, n })
     if (m.hp <= 0) this.slay(m, M)
@@ -192,7 +196,7 @@ export class Game {
     for (const [id, c] of Object.entries(M.drops)) if (this.rnd() < c) this.give(id, 1)
     if (M.boss) { this.p.beads += 40 * M.zone; this.say(`${M.name} falls.`, 'good') } this.f.kills[m.type] = (this.f.kills[m.type] ?? 0) + 1; this.tally('kill', m.type, 1)
   }
-  /** Making things is instant: so its xp carries a little extra for the time a long job would have taken. */
+  /** Puts up a building, or finishes one piece of a batch. */
   finishCraft(id, times) {
     const r = RECIPES[id]; for (const [k, n] of Object.entries(r.cost)) this.spend(k, n * times)
     this.gain(r.skill, r.xp * times * 1.12); this.f.made[id] = (this.f.made[id] ?? 0) + times
@@ -218,7 +222,7 @@ export class Game {
   hurt(n, src) {
     n *= 1 - this.armour / (this.armour + 60); if (this.buff('stone')) n *= 0.65; else if (this.buff('guard')) n *= 0.75
     n = Math.max(1, Math.round(n)); this.p.hp -= n; this.lastHurt = this.time; this.emit('hurt', { n }); if (src && !this.act && !this.foe) this.foe = src.id
-    if (this.act && ['gather', 'study'].includes(this.act.kind) && src) this.foe = src.id
+    if (this.act && ['gather', 'study', 'craft'].includes(this.act.kind) && src) this.foe = src.id
     if (this.p.hp <= 0) this.die()
   }
   die() {
@@ -245,6 +249,7 @@ export class Game {
         if (!M.speed && d > 9) { m.calm = (m.calm ?? 0) + dt; if (m.calm > 4) { m.aggro = false; m.home = true } }
         continue
       }
+      if (this.act?.kind === 'fight' && this.act.o === m && d < 9) { m.dir = Math.atan2(p.x - m.x, p.z - m.z); continue } // it has seen you coming and holds its ground
       if (!M.boss) { m.wait -= dt; if (m.wait <= 0) { if (go(m.tx, m.tz, 1.1) || m.stuck > 0.6) { m.stuck = 0; m.wait = 2 + this.rnd() * 5; m.tx = m.hx + (this.rnd() - 0.5) * 7; m.tz = m.hz + (this.rnd() - 0.5) * 7 } } }
     }
     for (const k of this.marks) { k.t += dt; if (k.t >= k.dur && !k.done) { k.done = true; this.emit('boom', { x: k.x, z: k.z, r: k.r }); if (Math.hypot(k.x - p.x, k.z - p.z) < k.r) this.hurt(k.dmg, this.mobById.get(k.src)); if (k.dash) { const m = this.mobById.get(k.src); if (!W.isBlocked(k.x, k.z)) { m.x = k.x; m.z = k.z } } } }

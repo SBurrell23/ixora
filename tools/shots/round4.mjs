@@ -1,0 +1,21 @@
+// Panel, menus by the map, big bars, cursors, cooking progress, one-click attack, fishing spots that stay clean, poses.
+import { readFileSync } from 'node:fs'
+const zz = (ms) => new Promise((r) => setTimeout(r, ms))
+export default async (p, shot) => {
+  const s = JSON.parse(readFileSync('shots/saves.json'))[5]; await p.goto((process.env.BASE ?? 'http://localhost:5180') + '/?test=1'); await p.evaluate((s) => localStorage.setItem('ixora-save', s), s); await p.reload(); await p.waitForSelector('#cont', { timeout: 60000 }); await p.click('#cont'); await zz(700)
+  await p.evaluate(() => { const { game: g, view: v, W, D } = __ixora, c = W.camps[1].slots.fire; g.time = 840 * 20.2; g.p.x = c.x + 1.6; g.p.z = c.z + 1.6; v.snap = v.dirty = true; g.f.made.pack = 0; g.p.pack = []; for (const k of Object.keys(D.ITEMS).filter((k) => D.ITEMS[k].kind === 'material').slice(0, 19)) g.add(k, 7, true); g.add('fish1', 9) })
+  const fits = (n) => p.evaluate((n) => { const b = document.querySelector('#body'), R = (q) => document.querySelector(q).getBoundingClientRect(), last = [...document.querySelectorAll('#body .slot, #body .skill')].at(-1).getBoundingClientRect(); return `${n} ${innerWidth}x${innerHeight}: ${b.scrollHeight}/${b.clientHeight}, slot ${last.width | 0}x${last.height | 0}, gap below ${(R('#body').bottom - last.bottom) | 0}, menus end ${R('#menus').bottom | 0}, panel top ${R('#side').top | 0}` }, n)
+  for (const [w, h] of [[1440, 860], [1920, 1080], [1280, 650]]) { await p.setViewport({ width: w, height: h }); for (const [k, n] of [['g', 'gear'], ['k', 'skills'], ['i', 'pack']]) { await p.keyboard.press(k); await zz(300); console.log(await fits(n)) } await shot('r-ui-' + h) }
+  await p.evaluate(() => { __ixora.game.f.made.pack = 1 }); await zz(350); console.log(await fits('pack35')); await p.evaluate(() => { __ixora.game.f.made.pack = 0 }); await p.setViewport({ width: 1440, height: 860 }); await zz(300)
+  // cooking through the real menu
+  await p.evaluate(() => { const { ui: u } = __ixora; u.sel = 'grill1'; u.open('station', 'fire') }); await zz(200); await p.click('.info button[data-a$=":max"]'); await zz(2300)
+  console.log('cooking', await p.evaluate(() => ({ menu: !!__ixora.ui.modal, label: document.querySelector('#busy span').textContent, act: __ixora.game.act?.kind, cooked: __ixora.game.count('grill1') }))); await shot('r-cook', { clip: { x: 530, y: 230, width: 380, height: 300 } })
+  // cursors
+  const cur = async (q) => p.evaluate((q) => getComputedStyle(document.querySelector(q)).cursor.replace(/%[0-9A-F]{2}|data:[^"]*/g, '~').slice(-24), q); console.log('cursor plain', await cur('body'), '| tab', await cur('.tab'))
+  await p.evaluate(() => { const { game: g, view: v } = __ixora; g.stop(); const n = g.nearest('wood1'); g.p.x = n.x + 2.5; g.p.z = n.z + 2.5; v.snap = v.dirty = true }); await zz(400); const at = await p.evaluate(() => { const { game: g, view: v, W } = __ixora, n = g.nearest('wood1'); return v.project(n.x, W.height(n.x, n.z) + 0.8, n.z) }); await p.mouse.move(...at); await zz(300); console.log('cursor on a tree', await cur('#world')); await p.mouse.move(200, 600); await zz(250); console.log('on the ground', await cur('#world'))
+  // fishing spots: empty and refill one many times
+  console.log(await p.evaluate(async () => { const { game: g, view: v } = __ixora, n = g.nearest('fish1'), w = (ms) => new Promise((r) => setTimeout(r, ms)); g.p.x = n.x; g.p.z = n.z; v.snap = v.dirty = true; await w(300); const c = () => v.scene.children.length, a = c(); for (let i = 0; i < 12; i++) { n.back = g.time + 99; await w(60); n.back = 0; await w(60) } return `fishing: scene had ${a} things, ${c()} after 12 refills` }))
+  // poses, close up
+  await p.evaluate(() => { const { game: g, view: v, W } = __ixora, c = W.camps[1].slots.beacon; g.stop(); g.p.x = c.x + 2; g.p.z = c.z + 4; v.snap = v.dirty = true; v.zoomT = v.zoom = 3; g.setSteer = () => {} })
+  const clip = { x: 570, y: 230, width: 300, height: 380 }; for (let i = 0; i < 2; i++) { await zz(700); await shot('r-idle' + i, { clip }) } for (let i = 0; i < 4; i++) { await p.evaluate((i) => { const { game: g, view: v } = __ixora; g.steer = [0.7, 0.7] }, i); await zz(330 + i * 40); await shot('r-run' + i, { clip }) }
+}

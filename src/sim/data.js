@@ -59,7 +59,7 @@ export const BUFFS = { swift: ['Swift', 'You move 25% faster', '#6af0f0'], guard
 for (const [id, n, z, v] of [['rope', 'Rope', 1, 5], ['weave', 'Mire weave', 3, 25], ['composite', 'Composite cloth', 5, 70], ['wire', 'Cuprite wire', 1, 4], ['circuit', 'Circuit board', 2, 24], ['cell', 'Power cell', 2, 30], ['hydraulic', 'Hydraulic arm', 3, 60], ['lens', 'Optic lens', 4, 80], ['hullplate', 'Hull plate', 4, 110], ['coil', 'Heat coil', 5, 120], ['coolant', 'Cryo coolant', 6, 150], ['logicore', 'Logic core', 7, 260]]) item(id, n, 'part', z, v)
 ITEMS.logicore.model = 'logic'
 for (const [id, n, z, d] of [['cutter', 'Vine cutter', 1, 'Cuts the thorn wall north-east of the glade.'], ['respirator', 'Spore respirator', 2, 'Lets you clear the choking spore wall to the Mirefen.'], ['bridge', 'Pearl span bridge', 3, 'A folding bridge for the broken causeway.'], ['thermal', 'Heatweave liner', 4, 'Lets you put out the fire line into the Barrens.'], ['thermcore', 'Ember core heater', 5, 'Melts the ice wall of the Frostveil.'], ['phasekey', 'Phase key', 6, 'Opens the precursor seal.']]) item(id, n, 'key', z, 0, { note: d })
-item('pack', 'Expedition pack', 'key', 2, 0, { note: 'Eight more pack slots.' })
+item('pack', 'Expedition pack', 'key', 2, 0, { note: 'Seven more pack slots.' })
 
 // -- equipment -----------------------------------------------------------------------------------------------------
 export const TIER = ['', 'Flint', 'Cuprite', 'Lumen', 'Bogsteel', 'Titanite', 'Pyrosteel', 'Cryoalloy']
@@ -153,7 +153,7 @@ export const SOURCES = {}
 for (const n of Object.values(NODES)) (SOURCES[n.item] ??= []).push({ node: n.id })
 for (const m of Object.values(MOBS)) for (const i of Object.keys(m.drops)) (SOURCES[i] ??= []).push({ mob: m.id })
 SOURCES.scrap.sort((a, b) => +a.node.slice(4) - +b.node.slice(4))
-export const STACK = 30, SLOTS_BASE = 24, SLOTS_PACK = 8
+export const STACK = 30, SLOTS_BASE = 28, SLOTS_PACK = 7
 /** What each trader keeps in stock; prices are in sap beads. */
 export const SHOP = (z) => ['grill' + z, ...(z > 1 ? ['grill' + (z - 1)] : []), 'serum1', ...(z > 1 ? ['serum' + z] : []), 'rope', 'wire', ...(z > 1 ? ['bar' + (z - 1), 'wood' + (z - 1), 'circuit'] : []), 'fib' + z, 'crop' + z]
 export const priceOf = (id) => Math.max(3, Math.ceil(ITEMS[id].value * 3)), sellOf = (id) => Math.max(1, Math.floor(ITEMS[id].value * 0.6))
